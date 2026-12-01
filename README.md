@@ -2,8 +2,9 @@
 
 Projeto de mineração de dados para analisar a dinâmica de preços agrícolas entre
 diferentes CEASAs. O trabalho está organizado em três frentes: **Efeito
-Dominó**, **Efeito Foguete e Pena** e **Volatilidade**. A implementação atual
-abrange o Efeito Dominó.
+Dominó**, **Efeito Foguete e Pena** e **Volatilidade**. O pipeline principal
+abrange o Efeito Dominó; Foguete e Pena e Volatilidade possuem experimentos
+independentes.
 
 ## Documentos
 

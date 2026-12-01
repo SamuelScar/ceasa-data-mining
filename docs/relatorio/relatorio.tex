@@ -105,12 +105,15 @@ choques na origem; 4.815 puderam ser classificados e 1.881 apresentaram
 resposta no destino dentro da janela de cinco datas de segunda a sexta. O
 pipeline de desenvolvimento foi executado em duas validações temporais e
 selecionou uma regressão logística, com F1 médio de 0,6115, sem consultar o
-teste final. Também foram avaliados o limite de lags, o preenchimento das
-séries, diagnósticos residuais, ganho preditivo fora da amostra, Granger
-condicional e estabilidade em janelas expansivas. Essas extensões aumentaram a
-rastreabilidade, mas nenhuma produziu relações simultaneamente estáveis e
-robustas nas duas validações; por isso, ainda não substituem o Granger
-bivariado usado pelo Efeito Dominó.
+teste final. Para a terceira pergunta, a regressão logística obteve PR-AUC de
+0,243 e 0,254 e F1 de 0,292 e 0,273 nas duas validações, respectivamente,
+superando o baseline de prevalência em PR-AUC, mas com precisão de apenas 0,199
+e 0,180. O teste final não foi consultado. Também foram avaliados o limite de
+lags, o preenchimento das séries, diagnósticos residuais, ganho preditivo fora
+da amostra, Granger condicional e estabilidade em janelas expansivas. Essas
+extensões aumentaram a rastreabilidade, mas nenhuma produziu relações
+simultaneamente estáveis e robustas nas duas validações; por isso, ainda não
+substituem o Granger bivariado usado pelo Efeito Dominó.
 
 \noindent\textbf{Palavras-chave:} CEASA; mineração de dados; séries temporais;
 pré-processamento; preços agrícolas; Efeito Dominó.
@@ -131,9 +134,10 @@ ou se aparecem posteriormente em outros mercados.
 
 O projeto considera três frentes de investigação: propagação de preços entre
 mercados, assimetria entre aumentos e reduções e períodos de elevada
-volatilidade. A etapa atual concentra-se na propagação de preços, denominada
-Efeito Dominó. As perguntas que orientam essas frentes são apresentadas na
-Seção de Objetivos.
+volatilidade. Este relatório apresenta o Efeito Dominó como análise principal e
+relata experimentos complementares para as demais perguntas, incluindo a
+previsão de alta volatilidade. As perguntas que orientam essas frentes são
+apresentadas na Seção de Objetivos.
 
 Uma análise desse tipo exige séries comparáveis. Entretanto, a base contém
 diferenças de escrita nos produtos, múltiplas formas de apresentação,
@@ -179,8 +183,9 @@ O projeto foi organizado a partir das seguintes perguntas:
     CEASAs?
 \end{enumerate}
 
-A etapa atual do trabalho concentra-se na primeira pergunta. As demais serão
-desenvolvidas posteriormente.
+A primeira pergunta organiza o fluxo principal do trabalho; as outras duas são
+tratadas em experimentos complementares. A previsão de volatilidade é avaliada
+nas duas validações temporais, sem consulta ao teste final.
 
 \subsubsection{Objetivo geral}
 
@@ -206,6 +211,7 @@ evidência suficiente.
     \item testar a precedência temporal entre pares de entrepostos por meio da
     causalidade de Granger;
     \item caracterizar ocorrências de Efeito Dominó nas relações significativas;
+    \item prever períodos de alta volatilidade por meio de validações temporais;
     \item construir uma base supervisionada sem atributos posteriores ao choque;
     \item comparar classificadores por validação temporal com janelas crescentes
     e reservar o período final para uma única avaliação de teste.
@@ -1629,6 +1635,86 @@ frequência irregular de publicação com ausência de efeito, a avaliação com
 os cinco mínimos de cobertura descritos anteriormente e registra seus tamanhos
 de amostra e métricas separadamente.
 
+\subsection{Previsão de períodos de alta volatilidade}
+
+Para responder à terceira pergunta, foi treinado um classificador por série de
+produto e mercado para prever se a volatilidade dos cinco próximos retornos
+observados superaria o percentil 90 calculado exclusivamente no treino. O
+experimento usa atributos disponíveis até a data prevista, limiar de decisão
+fixo em 0,5 e duas validações temporais; a definição do alvo e os classificadores
+foram mantidos iguais nos dois recortes.
+
+A Tabela~\ref{tab:volatilidade-amostras} resume a cobertura. A primeira
+validação inclui 40 séries e a segunda 65; séries sem quantidade mínima de
+alvos completos ou sem as duas classes no treino foram excluídas.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Cobertura do experimento de previsão de volatilidade.}
+    \label{tab:volatilidade-amostras}
+    \small
+    \begin{tabular}{lrrrr}
+        \toprule
+        \textbf{Validação} & \textbf{Séries incluídas} &
+        \textbf{Excluídas} & \textbf{Amostras} & \textbf{Positivos (\%)} \\
+        \midrule
+        1: treino até 2023; teste em 2024 & 40 & 26 & 7.402 & 14,6 \\
+        2: treino até 2024; teste jan.--out. 2025 & 65 & 1 & 9.561 & 11,9 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \footnotesize
+    Fonte: bancos
+    \path{resultados/volatilidade-20261201/validacao_1/volatilidade.sqlite}
+    e
+    \path{resultados/volatilidade-20261201/validacao_2/volatilidade.sqlite}.
+\end{table}
+
+A Tabela~\ref{tab:volatilidade-metricas} compara as métricas de classificação.
+Em ambas as validações, a regressão logística obteve os maiores F1 e PR-AUC
+entre os modelos avaliados. Seu PR-AUC superou o baseline de prevalência em
+0,0966 na primeira validação e 0,1352 na segunda. O Random Forest teve MCC
+ligeiramente maior que a regressão logística na segunda validação (0,1484
+contra 0,1443).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Métricas dos modelos para previsão de alta volatilidade.}
+    \label{tab:volatilidade-metricas}
+    \small
+    \begin{tabular}{llrrr}
+        \toprule
+        \textbf{Modelo} & \textbf{Validação} & \textbf{PR-AUC} &
+        \textbf{F1} & \textbf{MCC} \\
+        \midrule
+        baseline\_prior & 1 & 0,1463 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & 1 & 0,1764 & 0,1251 & 0,1637 \\
+        regressao\_logistica & 1 & 0,2429 & 0,2923 & 0,1228 \\
+        random\_forest & 1 & 0,2097 & 0,1797 & 0,0943 \\
+        gradient\_boosting & 1 & 0,2303 & 0,0163 & 0,0470 \\
+        baseline\_prior & 2 & 0,1191 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & 2 & 0,1298 & 0,0577 & 0,0954 \\
+        regressao\_logistica & 2 & 0,2544 & 0,2725 & 0,1443 \\
+        random\_forest & 2 & 0,2269 & 0,2115 & 0,1484 \\
+        gradient\_boosting & 2 & 0,2279 & 0,0104 & 0,0256 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \footnotesize
+    Fonte: mesmos bancos indicados na Tabela~\ref{tab:volatilidade-amostras}.
+\end{table}
+
+Embora a regressão logística tenha apresentado sinal preditivo acima do
+baseline de prevalência em ambas as validações, sua precisão foi de apenas
+0,1989 e 0,1803, apesar da revocação de 0,5512 e 0,5575, respectivamente.
+Assim, com o limiar fixo em 0,5, o modelo encontra mais da metade dos períodos
+positivos, mas também gera muitos falsos positivos. Os resultados respondem
+positivamente à possibilidade de previsão nos recortes avaliados, porém a
+capacidade discriminativa ainda é moderada e não demonstra generalização para
+o período final protegido, que não foi consultado.
+
 \subsection{Distribuição temporal para a modelagem}
 
 A Tabela~\ref{tab:divisoes-modelagem} apresenta a quantidade de eventos
@@ -1827,6 +1913,13 @@ modelagem supervisionada. Na execução de referência, 62 direções permanecer
 significativas após FDR, e 39,1\% dos 4.815 eventos classificáveis apresentaram
 resposta posterior no destino. Nas validações contextuais, a regressão
 logística selecionada alcançou F1 médio de 0,6115 sem consultar o teste final.
+
+A terceira pergunta também recebeu uma avaliação inicial: nas duas validações,
+a previsão de alta volatilidade superou o baseline de prevalência em PR-AUC,
+mas a precisão da regressão logística ficou abaixo de 0,20. Portanto, os
+resultados indicam sinal preditivo moderado nos recortes avaliados, não uma
+resposta conclusiva sobre desempenho futuro; a avaliação final permanece
+intocada.
 
 As análises adicionais mostraram que o limite de dez lags é suficiente no
 intervalo avaliado e que o preenchimento de três datas continua sendo a escolha
