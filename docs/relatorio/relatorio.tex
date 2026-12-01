@@ -108,9 +108,11 @@ selecionou uma regressão logística, com F1 médio de 0,6115, sem consultar o
 teste final. Para a terceira pergunta, a regressão logística obteve PR-AUC de
 0,243 e 0,254 e F1 de 0,292 e 0,273 nas duas validações, respectivamente,
 superando o baseline de prevalência em PR-AUC, mas com precisão de apenas 0,199
-e 0,180. O teste final não foi consultado. Também foram avaliados o limite de
-lags, o preenchimento das séries, diagnósticos residuais, ganho preditivo fora
-da amostra, Granger condicional e estabilidade em janelas expansivas. Essas
+e 0,180. Essa análise se limita às duas validações: o período final comum já
+havia sido usado uma vez na avaliação oficial do Efeito Dominó e não foi
+reutilizado para volatilidade. Também foram avaliados o limite de lags, o
+preenchimento das séries, diagnósticos residuais, ganho preditivo fora da
+amostra, Granger condicional e estabilidade em janelas expansivas. Essas
 extensões aumentaram a rastreabilidade, mas nenhuma produziu relações
 simultaneamente estáveis e robustas nas duas validações; por isso, ainda não
 substituem o Granger bivariado usado pelo Efeito Dominó.
@@ -152,8 +154,9 @@ aplica o teste de Granger, caracteriza ocorrências de Efeito Dominó e constró
 uma base supervisionada. O banco bruto não é modificado e cada etapa gera uma
 saída derivada auditável. O pipeline de desenvolvimento já recalculou toda a
 cadeia nas duas validações temporais e selecionou uma configuração preditiva.
-A avaliação final isolada permanece pendente e seu período protegido não foi
-consultado durante as decisões metodológicas.
+A avaliação final isolada dessa configuração foi executada uma única vez, após
+as decisões metodológicas. O período protegido não deve ser consultado em novos
+experimentos ou seleções.
 
 O uso do termo Efeito Dominó neste projeto é uma analogia à propagação
 sequencial descrita em outras áreas. Na segurança de processos, por exemplo,
@@ -185,7 +188,8 @@ O projeto foi organizado a partir das seguintes perguntas:
 
 A primeira pergunta organiza o fluxo principal do trabalho; as outras duas são
 tratadas em experimentos complementares. A previsão de volatilidade é avaliada
-nas duas validações temporais, sem consulta ao teste final.
+nas duas validações temporais, sem reutilizar o período final já avaliado para
+o Efeito Dominó.
 
 \subsubsection{Objetivo geral}
 
@@ -1713,7 +1717,8 @@ Assim, com o limiar fixo em 0,5, o modelo encontra mais da metade dos períodos
 positivos, mas também gera muitos falsos positivos. Os resultados respondem
 positivamente à possibilidade de previsão nos recortes avaliados, porém a
 capacidade discriminativa ainda é moderada e não demonstra generalização para
-o período final protegido, que não foi consultado.
+o período final. Esse período não foi reutilizado para volatilidade e já havia
+sido usado na avaliação oficial do Efeito Dominó.
 
 \subsection{Distribuição temporal para a modelagem}
 
@@ -1796,8 +1801,11 @@ Essas métricas pertencem ao desenvolvimento e ainda usam as relações
 bivariadas significativas após FDR. Os experimentos condicional e temporal não
 forneceram evidência suficiente para trocar essa entrada. A comparação
 assimétrica apresentada anteriormente também preservou a referência bivariada.
-O ajuste final e a consulta única ao período de novembro de 2025 a outubro de
-2026 permanecem pendentes.
+A configuração foi avaliada uma única vez no período final, na execução
+\texttt{avaliacao-final-20261126-140147}, com F1 de 0,5912, PR-AUC de 0,5808 e
+MCC de 0,1958. Esse resultado encerra a avaliação oficial do Efeito Dominó; o
+período final não deve ser reaberto para selecionar métodos ou avaliar a
+previsão de volatilidade.
 
 % ==========================================
 % DISCUSSÃO
@@ -1912,14 +1920,16 @@ pré-processamento, as séries temporais, o Granger, o Efeito Dominó e a
 modelagem supervisionada. Na execução de referência, 62 direções permaneceram
 significativas após FDR, e 39,1\% dos 4.815 eventos classificáveis apresentaram
 resposta posterior no destino. Nas validações contextuais, a regressão
-logística selecionada alcançou F1 médio de 0,6115 sem consultar o teste final.
+logística selecionada alcançou F1 médio de 0,6115. Na avaliação final única do
+Efeito Dominó, obteve F1 de 0,5912, PR-AUC de 0,5808 e MCC de 0,1958.
 
 A terceira pergunta também recebeu uma avaliação inicial: nas duas validações,
 a previsão de alta volatilidade superou o baseline de prevalência em PR-AUC,
 mas a precisão da regressão logística ficou abaixo de 0,20. Portanto, os
 resultados indicam sinal preditivo moderado nos recortes avaliados, não uma
-resposta conclusiva sobre desempenho futuro; a avaliação final permanece
-intocada.
+resposta conclusiva sobre desempenho futuro. A volatilidade não foi avaliada no
+período final, que já havia sido usado na avaliação oficial do Efeito Dominó e
+não deve ser consultado novamente.
 
 As análises adicionais mostraram que o limite de dez lags é suficiente no
 intervalo avaliado e que o preenchimento de três datas continua sendo a escolha
