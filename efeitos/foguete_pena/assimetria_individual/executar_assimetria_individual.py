@@ -439,6 +439,9 @@ def construir_banco(args: argparse.Namespace) -> Path:
             ["produto", "mercado"], sort=True
         ):
             grupo = grupo.sort_values("data_cotacao")
+            # remove dias sem mudança de preço (retorno ~0): o preço é "grudento"
+            # e os zeros quebrariam as sequências de alta/baixa artificialmente
+            grupo = grupo[grupo["retorno_log"].abs() > 1e-12]
             retornos_serie = grupo["retorno_log"]
             segmentos = grupo["segmento_serie"].to_numpy()
 
