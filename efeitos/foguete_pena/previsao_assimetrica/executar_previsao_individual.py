@@ -174,7 +174,12 @@ def resample_semanal(frame: pd.DataFrame, min_dias: int) -> pd.DataFrame:
 
 
 def construir_features(retornos: pd.Series) -> pd.DataFrame:
-    """Constrói features causais e o alvo r(t+1) de uma série de retornos."""
+    """Constrói features causais e o alvo r(t+1) de uma série de retornos.
+
+    Não remove retornos zero aqui: a agregação semanal já soma os retornos
+    diários e absorve os dias "grudentos" (zero). Manter os zeros preserva as
+    semanas sem variação como alvo legítimo de previsão.
+    """
     r = retornos.astype(float)
     dados = pd.DataFrame(index=r.index)
     dados["r"] = r
@@ -188,7 +193,7 @@ def construir_features(retornos: pd.Series) -> pd.DataFrame:
     dados["vol7"] = r.rolling(7).std()
     dados["vol21"] = r.rolling(21).std()
     dados["media7"] = r.rolling(7).mean()
-    dados["dia_semana"] = r.index.dayofweek
+    dados["dia_semana"] = r.index.day_of_week
     dados["mes"] = r.index.month
     dados["alvo"] = r.shift(-1)
     return dados
