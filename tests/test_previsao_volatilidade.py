@@ -9,11 +9,13 @@ import pandas as pd
 from efeitos.volatilidade.executar_previsao_volatilidade import (
     COLUNAS_CATEGORICAS,
     COLUNAS_NUMERICAS,
+    CONTEXTO_SECUNDARIO_REUTILIZADO,
     Contexto,
     aplicar_limites_de_treino,
     avaliar_modelos,
     construir_amostras_serie,
     retornos_observados,
+    validar_confirmacao_reuso,
 )
 
 
@@ -160,6 +162,61 @@ class AvaliacaoModelosTest(unittest.TestCase):
         )
         self.assertEqual(len(previsoes), 50)
         self.assertTrue(previsoes["probabilidade_alta"].between(0, 1).all())
+
+    def test_pode_avaliar_modelo_congelado_com_baselines(self) -> None:
+        linhas = []
+        for split, quantidade in (("treino", 40), ("validacao", 10)):
+            for indice in range(quantidade):
+                alvo = indice % 2
+                linha = {
+                    "produto": "batata",
+                    "mercado": "curitiba",
+                    "mes": str(indice % 12 + 1),
+                    "dia_semana": str(indice % 5),
+                    "ano": 2023,
+                    "retorno_atual": float(alvo),
+                    "retorno_absoluto_atual": float(alvo),
+                    "split": split,
+                    "alvo_alto": alvo,
+                    "volatilidade_historica_5": 0.3 if alvo else 0.0,
+                    "limite_volatilidade": 0.2,
+                    "data_cotacao": pd.Timestamp("2023-01-02")
+                    + pd.Timedelta(days=indice),
+                    "data_fim_alvo": pd.Timestamp("2023-01-02")
+                    + pd.Timedelta(days=indice + 5),
+                    "volatilidade_futura": float(alvo),
+                }
+                for coluna in COLUNAS_NUMERICAS:
+                    linha.setdefault(coluna, 0.0)
+                for coluna in COLUNAS_CATEGORICAS:
+                    linha.setdefault(coluna, "categoria")
+                linhas.append(linha)
+
+        previsoes, metricas = avaliar_modelos(
+            pd.DataFrame(linhas), ("regressao_logistica",)
+        )
+
+        self.assertEqual(
+            set(metricas["modelo"]),
+            {
+                "baseline_prior",
+                "baseline_persistencia",
+                "regressao_logistica",
+            },
+        )
+        self.assertEqual(len(previsoes), 30)
+
+
+class ProtecaoReusoPeriodoFinalTest(unittest.TestCase):
+    def test_analise_secundaria_exige_confirmacao_explicita(self) -> None:
+        with self.assertRaisesRegex(ValueError, "exige"):
+            validar_confirmacao_reuso(CONTEXTO_SECUNDARIO_REUTILIZADO, False)
+
+        validar_confirmacao_reuso(CONTEXTO_SECUNDARIO_REUTILIZADO, True)
+
+    def test_confirmacao_nao_se_aplica_as_validacoes(self) -> None:
+        with self.assertRaisesRegex(ValueError, "só se aplica"):
+            validar_confirmacao_reuso("validacao_1", True)
 
 
 if __name__ == "__main__":

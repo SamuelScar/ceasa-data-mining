@@ -108,9 +108,11 @@ selecionou uma regressão logística, com F1 médio de 0,6115, sem consultar o
 teste final. Para a terceira pergunta, a regressão logística obteve PR-AUC de
 0,243 e 0,254 e F1 de 0,292 e 0,273 nas duas validações, respectivamente,
 superando o baseline de prevalência em PR-AUC, mas com precisão de apenas 0,199
-e 0,180. Essa análise se limita às duas validações: o período final comum já
-havia sido usado uma vez na avaliação oficial do Efeito Dominó e não foi
-reutilizado para volatilidade. Também foram avaliados o limite de lags, o
+e 0,180. Em uma análise suplementar na janela final já usada pelo Efeito
+Dominó, obteve PR-AUC de 0,195, F1 de 0,241, precisão de 0,149 e revocação de
+0,633. Embora o PR-AUC supere os baselines, a precisão baixa indica muitos
+falsos positivos; por ser uma reutilização pós-hoc da janela final, esse
+resultado não é uma avaliação independente. Também foram avaliados o limite de lags, o
 preenchimento das séries, diagnósticos residuais, ganho preditivo fora da
 amostra, Granger condicional e estabilidade em janelas expansivas. Essas
 extensões aumentaram a rastreabilidade, mas nenhuma produziu relações
@@ -188,8 +190,9 @@ O projeto foi organizado a partir das seguintes perguntas:
 
 A primeira pergunta organiza o fluxo principal do trabalho; as outras duas são
 tratadas em experimentos complementares. A previsão de volatilidade é avaliada
-nas duas validações temporais, sem reutilizar o período final já avaliado para
-o Efeito Dominó.
+em duas validações temporais e, adicionalmente, em uma análise secundária que
+reutiliza a janela final já examinada para o Efeito Dominó. Essa análise é
+identificada como não independente.
 
 \subsubsection{Objetivo geral}
 
@@ -215,10 +218,13 @@ evidência suficiente.
     \item testar a precedência temporal entre pares de entrepostos por meio da
     causalidade de Granger;
     \item caracterizar ocorrências de Efeito Dominó nas relações significativas;
-    \item prever períodos de alta volatilidade por meio de validações temporais;
+    \item prever períodos de alta volatilidade por meio de validações temporais
+    e de uma análise suplementar explicitamente identificada como reutilização;
     \item construir uma base supervisionada sem atributos posteriores ao choque;
     \item comparar classificadores por validação temporal com janelas crescentes
-    e reservar o período final para uma única avaliação de teste.
+    e reservar o período final para a avaliação oficial única do Efeito Dominó,
+    identificando separadamente qualquer análise posterior que reutilize essa
+    janela.
 \end{itemize}
 
 % ==========================================
@@ -1641,12 +1647,11 @@ de amostra e métricas separadamente.
 
 \subsection{Previsão de períodos de alta volatilidade}
 
-Para responder à terceira pergunta, foi treinado um classificador por série de
-produto e mercado para prever se a volatilidade dos cinco próximos retornos
-observados superaria o percentil 90 calculado exclusivamente no treino. O
-experimento usa atributos disponíveis até a data prevista, limiar de decisão
-fixo em 0,5 e duas validações temporais; a definição do alvo e os classificadores
-foram mantidos iguais nos dois recortes.
+Para responder à terceira pergunta, foi treinado um classificador por série de produto e mercado para prever se a
+volatilidade dos cinco próximos retornos observados superaria o percentil 90
+calculado exclusivamente no treino. O experimento usa atributos disponíveis
+até a data prevista e limiar de decisão fixo em 0,5. A definição do alvo foi
+mantida nas duas validações temporais.
 
 A Tabela~\ref{tab:volatilidade-amostras} resume a cobertura. A primeira
 validação inclui 40 séries e a segunda 65; séries sem quantidade mínima de
@@ -1659,11 +1664,12 @@ alvos completos ou sem as duas classes no treino foram excluídas.
     \small
     \begin{tabular}{lrrrr}
         \toprule
-        \textbf{Validação} & \textbf{Séries incluídas} &
+        \textbf{Recorte} & \textbf{Séries incluídas} &
         \textbf{Excluídas} & \textbf{Amostras} & \textbf{Positivos (\%)} \\
         \midrule
         1: treino até 2023; teste em 2024 & 40 & 26 & 7.402 & 14,6 \\
         2: treino até 2024; teste jan.--out. 2025 & 65 & 1 & 9.561 & 11,9 \\
+        Suplementar (reuso) & 65 & 1 & 6.989 & 12,1 \\
         \bottomrule
     \end{tabular}
 
@@ -1672,7 +1678,9 @@ alvos completos ou sem as duas classes no treino foram excluídas.
     Fonte: bancos
     \path{resultados/volatilidade-20261201/validacao_1/volatilidade.sqlite}
     e
-    \path{resultados/volatilidade-20261201/validacao_2/volatilidade.sqlite}.
+    \path{resultados/volatilidade-20261201/validacao_2/volatilidade.sqlite};
+    análise suplementar:
+    \path{resultados/volatilidade-20261201/secundaria_reutilizada/volatilidade.sqlite}.
 \end{table}
 
 A Tabela~\ref{tab:volatilidade-metricas} compara as métricas de classificação.
@@ -1689,7 +1697,7 @@ contra 0,1443).
     \small
     \begin{tabular}{llrrr}
         \toprule
-        \textbf{Modelo} & \textbf{Validação} & \textbf{PR-AUC} &
+        \textbf{Modelo} & \textbf{Recorte} & \textbf{PR-AUC} &
         \textbf{F1} & \textbf{MCC} \\
         \midrule
         baseline\_prior & 1 & 0,1463 & 0,0000 & 0,0000 \\
@@ -1702,6 +1710,9 @@ contra 0,1443).
         regressao\_logistica & 2 & 0,2544 & 0,2725 & 0,1443 \\
         random\_forest & 2 & 0,2269 & 0,2115 & 0,1484 \\
         gradient\_boosting & 2 & 0,2279 & 0,0104 & 0,0256 \\
+        baseline\_prior & suplementar & 0,1213 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & suplementar & 0,1382 & 0,0803 & 0,1213 \\
+        regressao\_logistica & suplementar & 0,1947 & 0,2413 & 0,0875 \\
         \bottomrule
     \end{tabular}
 
@@ -1715,10 +1726,34 @@ baseline de prevalência em ambas as validações, sua precisão foi de apenas
 0,1989 e 0,1803, apesar da revocação de 0,5512 e 0,5575, respectivamente.
 Assim, com o limiar fixo em 0,5, o modelo encontra mais da metade dos períodos
 positivos, mas também gera muitos falsos positivos. Os resultados respondem
-positivamente à possibilidade de previsão nos recortes avaliados, porém a
-capacidade discriminativa ainda é moderada e não demonstra generalização para
-o período final. Esse período não foi reutilizado para volatilidade e já havia
-sido usado na avaliação oficial do Efeito Dominó.
+positivamente à possibilidade de previsão nos recortes avaliados, mas a
+capacidade discriminativa ainda é moderada.
+
+Após a avaliação oficial do Efeito Dominó, foi executada uma análise
+suplementar de volatilidade na mesma janela, de novembro de 2025 a outubro de
+2026. A regressão logística foi mantida como modelo de interesse por apresentar
+o maior PR-AUC nas duas validações; nessa análise foram comparados somente esse
+modelo e os dois baselines, sem seleção ou ajuste usando a janela reutilizada.
+Foram avaliadas 6.989 amostras, das quais 848 (12,1\%) foram classificadas como
+alta volatilidade. O PR-AUC da regressão logística (0,1947) superou o baseline
+de prevalência (0,1213) e o de persistência (0,1382), mas ficou abaixo dos
+valores das duas validações (0,2429 e 0,2544). A precisão foi 0,1490 e a
+revocação 0,6333: houve 537 verdadeiros positivos e 3.066 falsos positivos.
+Além disso, o MCC (0,0875) ficou abaixo do baseline de persistência (0,1213).
+Portanto, o resultado sugere algum sinal preditivo, porém com muitos alertas
+falsos e desempenho mais fraco que nas validações; não sustenta uso operacional
+confiável nem prova que a volatilidade seja imprevisível.
+
+Essa análise é secundária e não independente: reutiliza um período já
+examinado na avaliação oficial do Efeito Dominó. O banco Granger daquela
+execução não estava disponível no ambiente, então a entrada foi reconstruída
+separadamente a partir do banco bruto local, com o corte de treino em
+31/10/2025. As saídas intermediárias e o resultado foram gravados em arquivos
+distintos; por isso, não se afirma que a entrada seja idêntica, byte a byte, à
+da execução oficial. As datas de previsão com alvo completo vão de 03/11/2025 a
+13/10/2026, pois cada rótulo exige cinco retornos observados futuros até o fim
+da janela. O resultado não foi usado para retreinar, alterar o limiar ou
+escolher outro modelo.
 
 \subsection{Distribuição temporal para a modelagem}
 
@@ -1803,9 +1838,11 @@ forneceram evidência suficiente para trocar essa entrada. A comparação
 assimétrica apresentada anteriormente também preservou a referência bivariada.
 A configuração foi avaliada uma única vez no período final, na execução
 \texttt{avaliacao-final-20261126-140147}, com F1 de 0,5912, PR-AUC de 0,5808 e
-MCC de 0,1958. Esse resultado encerra a avaliação oficial do Efeito Dominó; o
-período final não deve ser reaberto para selecionar métodos ou avaliar a
-previsão de volatilidade.
+MCC de 0,1958. Esse resultado encerra a avaliação oficial do Efeito Dominó.
+Posteriormente, a mesma janela foi reutilizada somente para a análise
+suplementar de volatilidade descrita nesta seção. Essa reutilização não altera
+as métricas oficiais do Efeito Dominó e não deve ser apresentada como uma
+avaliação independente nem consultada novamente para ajustar métodos.
 
 % ==========================================
 % DISCUSSÃO
@@ -1868,13 +1905,15 @@ mesmo desempenho se estende a pares sem relação significativa. Será necessár
 comparar posteriormente os resultados com um controle formado por relações não
 significativas ou datas embaralhadas.
 
-As duas validações internas avaliaram o pipeline de ponta a ponta. Em
-cada divisão, o pré-processamento aprende suas referências somente no treino,
+As duas validações internas avaliaram o pipeline de ponta a ponta. Em cada
+divisão, o pré-processamento aprende suas referências somente no treino,
 Granger refaz a seleção das relações e a correção FDR, e o Efeito Dominó
-recalcula os limites antes de caracterizar o período seguinte. O contexto final
-permanece isolado: nenhum dado posterior a 31 de outubro de 2025 será usado para
-definir a rede, os limites, os atributos ou o modelo avaliado entre novembro de
-2025 e outubro de 2026.
+recalcula os limites antes de caracterizar o período seguinte. Na avaliação
+oficial do Efeito Dominó, a rede, os limites, os atributos e o modelo foram
+definidos sem usar dados posteriores a 31 de outubro de 2025. A análise
+suplementar de volatilidade reutilizou posteriormente as datas de novembro de
+2025 a outubro de 2026; por isso, não constitui uma avaliação independente e
+não deve orientar novos ajustes.
 
 As duas cadeias contextuais e a seleção dos classificadores foram concluídas.
 Os experimentos de robustez do Granger também foram executados, mas nenhum
@@ -1923,13 +1962,16 @@ resposta posterior no destino. Nas validações contextuais, a regressão
 logística selecionada alcançou F1 médio de 0,6115. Na avaliação final única do
 Efeito Dominó, obteve F1 de 0,5912, PR-AUC de 0,5808 e MCC de 0,1958.
 
-A terceira pergunta também recebeu uma avaliação inicial: nas duas validações,
-a previsão de alta volatilidade superou o baseline de prevalência em PR-AUC,
-mas a precisão da regressão logística ficou abaixo de 0,20. Portanto, os
-resultados indicam sinal preditivo moderado nos recortes avaliados, não uma
-resposta conclusiva sobre desempenho futuro. A volatilidade não foi avaliada no
-período final, que já havia sido usado na avaliação oficial do Efeito Dominó e
-não deve ser consultado novamente.
+A terceira pergunta foi avaliada nas duas validações e em uma análise
+suplementar não independente na janela final reutilizada. A regressão logística
+superou os baselines em PR-AUC nos três recortes, mas a precisão caiu para
+0,149 na janela suplementar, com 3.066 falsos positivos para 537 verdadeiros
+positivos; o MCC também ficou abaixo do baseline de persistência. O conjunto
+sugere sinal preditivo limitado, mas insuficiente para uso operacional
+confiável. Como a janela suplementar já havia sido examinada no Efeito Dominó
+e sua cadeia de entrada foi reconstruída separadamente, ela não é uma
+confirmação independente nem permite concluir que a volatilidade seja
+imprevisível em outros períodos.
 
 As análises adicionais mostraram que o limite de dez lags é suficiente no
 intervalo avaliado e que o preenchimento de três datas continua sendo a escolha

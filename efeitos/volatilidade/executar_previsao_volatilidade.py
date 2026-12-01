@@ -3,7 +3,8 @@
 
 O programa usa retornos diários observados do banco de Granger. O limite de
 volatilidade alta é aprendido separadamente por série, somente nos alvos
-completos do treino. A validação final oficial não é aceita por este executor.
+completos do treino. O teste final oficial não é aceito; uma análise
+suplementar explicitamente identificada pode reutilizar esse período.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ QUANTIL_PADRAO = 0.90
 MIN_ALVOS_TREINO_PADRAO = 100
 JANELAS = (5, 10, 20)
 LAGS = (1, 2, 3, 5)
+CONTEXTO_SECUNDARIO_REUTILIZADO = "secundaria_reutilizada"
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,11 @@ CONTEXTOS = {
         inicio=date(2022, 1, 4),
         corte_treino=date(2024, 12, 31),
         fim_validacao=date(2025, 10, 31),
+    ),
+    CONTEXTO_SECUNDARIO_REUTILIZADO: Contexto(
+        inicio=date(2022, 1, 4),
+        corte_treino=date(2025, 10, 31),
+        fim_validacao=date(2026, 10, 31),
     ),
 }
 
@@ -107,7 +114,18 @@ def criar_parser() -> argparse.ArgumentParser:
         "--contexto",
         choices=tuple(CONTEXTOS),
         required=True,
-        help="Validação temporal que será avaliada; o teste final não é aceito",
+        help=(
+            "Contexto a avaliar; secundaria_reutilizada é suplementar e "
+            "reutiliza o período final já usado por Efeito Dominó"
+        ),
+    )
+    parser.add_argument(
+        "--confirmar-reuso-periodo-final",
+        action="store_true",
+        help=(
+            "confirma explicitamente que a análise secundária reutiliza o "
+            "período final e não é um teste independente"
+        ),
     )
     parser.add_argument(
         "--output-db",
@@ -138,6 +156,19 @@ def criar_parser() -> argparse.ArgumentParser:
         help="substitui uma saída existente somente após uma execução válida",
     )
     return parser
+
+
+def validar_confirmacao_reuso(contexto: str, confirmar: bool) -> None:
+    if contexto == CONTEXTO_SECUNDARIO_REUTILIZADO and not confirmar:
+        raise ValueError(
+            "a análise secundaria_reutilizada exige "
+            "--confirmar-reuso-periodo-final"
+        )
+    if contexto != CONTEXTO_SECUNDARIO_REUTILIZADO and confirmar:
+        raise ValueError(
+            "--confirmar-reuso-periodo-final só se aplica a "
+            "secundaria_reutilizada"
+        )
 
 
 def abrir_origem(path: Path) -> sqlite3.Connection:
@@ -459,6 +490,7 @@ def calcular_metricas(y: np.ndarray, probabilidades: np.ndarray) -> dict[str, ob
 
 def avaliar_modelos(
     amostras: pd.DataFrame,
+    nomes_modelos: tuple[str, ...] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     treino = amostras[amostras["split"] == "treino"].copy()
     validacao = amostras[amostras["split"] == "validacao"].copy()
@@ -483,7 +515,21 @@ def avaliar_modelos(
         ).astype(float),
     }
 
-    for nome, modelo in construir_modelos().items():
+    catalogo_modelos = construir_modelos()
+    if nomes_modelos is None:
+        modelos = catalogo_modelos
+    else:
+        desconhecidos = set(nomes_modelos) - set(catalogo_modelos)
+        if desconhecidos or not nomes_modelos or len(set(nomes_modelos)) != len(
+            nomes_modelos
+        ):
+            raise ValueError(
+                "selecione modelos conhecidos, sem duplicatas: "
+                f"{sorted(desconhecidos)}"
+            )
+        modelos = {nome: catalogo_modelos[nome] for nome in nomes_modelos}
+
+    for nome, modelo in modelos.items():
         modelo.fit(X_treino, y_treino)
         probabilidades_por_modelo[nome] = modelo.predict_proba(X_validacao)[:, 1]
 
@@ -645,6 +691,9 @@ def gravar_saida(
 
 
 def executar(args: argparse.Namespace) -> Path:
+    validar_confirmacao_reuso(
+        args.contexto, args.confirmar_reuso_periodo_final
+    )
     input_db = args.input_db.resolve()
     contexto = CONTEXTOS[args.contexto]
     output = args.output_db or Path(
@@ -665,6 +714,14 @@ def executar(args: argparse.Namespace) -> Path:
     inicio = agora_iso()
     parametros: dict[str, object] = {
         "contexto": args.contexto,
+        "tipo_avaliacao": (
+            "secundaria_nao_independente"
+            if args.contexto == CONTEXTO_SECUNDARIO_REUTILIZADO
+            else "validacao_temporal"
+        ),
+        "periodo_final_reutilizado": (
+            args.contexto == CONTEXTO_SECUNDARIO_REUTILIZADO
+        ),
         "inicio": contexto.inicio.isoformat(),
         "corte_treino": contexto.corte_treino.isoformat(),
         "fim_validacao": contexto.fim_validacao.isoformat(),
@@ -694,7 +751,12 @@ def executar(args: argparse.Namespace) -> Path:
     rotuladas, limites = aplicar_limites_de_treino(
         todas, args.quantil, args.min_alvos_treino
     )
-    previsoes, metricas = avaliar_modelos(rotuladas)
+    modelos_congelados = (
+        ("regressao_logistica",)
+        if args.contexto == CONTEXTO_SECUNDARIO_REUTILIZADO
+        else None
+    )
+    previsoes, metricas = avaliar_modelos(rotuladas, modelos_congelados)
     gravar_saida(
         output,
         input_db,
