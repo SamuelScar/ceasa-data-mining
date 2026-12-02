@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Previsão assimétrica individual com modelos de árvore (Fase 2, simplificada).
+"""Previsão individual em PAINEL (simétrico vs assimétrico, self-prediction).
 
-Para cada produto dos melhores entrepostos, um modelo de árvore prevê o retorno
-do próximo dia útil a partir da própria série, separando a informação de alta
-(`r⁺`) da de baixa (`r⁻`). A assimetria é provada por:
+Em vez de um modelo por série (amostra minúscula), junta todas as séries
+(produto × entreposto) em um único conjunto, com `produto` e `mercado` como
+variáveis categóricas. Compara um modelo **simétrico** (usa só o retorno `r`)
+com um **assimétrico** (`r⁺` e `r⁻` separados) e testa, por Diebold–Mariano,
+se a separação da assimetria ajuda a prever.
 
-1. ablação — o modelo "só r⁺" prevê melhor que o "só r⁻"? (R²_OS fora da amostra);
-2. importância — `r⁺` importa mais que `r⁻` no modelo completo?
-
-Validação temporal: treino e teste são períodos distintos no tempo (sem
-vazamento). O teste final permanece protegido e não é consultado.
+Validação walk-forward por ano, somente sobre o período de treino (o teste
+final permanece protegido).
 
 Exemplo:
     python executar_previsao_individual.py \
@@ -22,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass
@@ -30,19 +30,20 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
+from scipy import stats
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
-from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LinearRegression
 
 
-SCHEMA_VERSION = 1
-PERIODO_PADRAO = "treino"
-TESTE_INICIO_PADRAO = "2024-11-01"
-MIN_OBS_TREINO = 100
-MIN_OBS_TESTE = 30
+SCHEMA_VERSION = 3
 FREQUENCIA_PADRAO = "semanal"
 MIN_DIAS_SEMANA_PADRAO = 3
+MIN_OBS_TREINO = 200
+MIN_OBS_TESTE = 50
 
-# Entrepostos com cobertura relevante de preço por kg (sem a CEASA-ES).
+LAGS = (1, 3, 7)
+
 MELHORES_ENTREPOSTOS = (
     "recife",
     "curitiba",
@@ -52,13 +53,9 @@ MELHORES_ENTREPOSTOS = (
     "cascavel",
 )
 
-LAGS = (1, 2, 3, 5, 7)
-
 
 @dataclass(frozen=True)
 class Configuracao:
-    periodo: str
-    teste_inicio: str
     min_obs_treino: int
     min_obs_teste: int
     frequencia: str
@@ -80,20 +77,8 @@ def criar_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output-db",
         type=Path,
-        default=Path(
-            "resultados/efeitos/foguete_pena/previsao_individual.sqlite"
-        ),
-        help="SQLite que receberá os resultados da previsão",
-    )
-    parser.add_argument(
-        "--periodo",
-        default=valor_ambiente("FOGUETE_PENA_PERIODO", PERIODO_PADRAO),
-        help="período das séries consultado (treino por padrão)",
-    )
-    parser.add_argument(
-        "--teste-inicio",
-        default=valor_ambiente("FOGUETE_PENA_TESTE_INICIO", TESTE_INICIO_PADRAO),
-        help="início do período de teste (dentro do treino do Granger)",
+        default=Path("resultados/efeitos/foguete_pena/previsao_individual.sqlite"),
+        help="SQLite que receberá os resultados",
     )
     parser.add_argument(
         "--min-obs-treino",
@@ -107,9 +92,8 @@ def criar_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--frequencia",
-        choices=("diaria", "semanal"),
         default=valor_ambiente("FOGUETE_PENA_FREQUENCIA", FREQUENCIA_PADRAO),
-        help="frequência das séries usadas na previsão",
+        help="diaria, semanal ou 'Nd' (ex.: 2d, 10d)",
     )
     parser.add_argument(
         "--min-dias-semana",
@@ -130,9 +114,7 @@ def abrir_origem(path: Path) -> sqlite3.Connection:
     return connection
 
 
-def carregar_retornos(
-    connection: sqlite3.Connection, periodo: str
-) -> pd.DataFrame:
+def carregar_retornos(connection: sqlite3.Connection, periodo: str) -> pd.DataFrame:
     query = """
         SELECT produto, mercado, data_cotacao, retorno_log
         FROM series_temporais
@@ -140,47 +122,32 @@ def carregar_retornos(
         ORDER BY produto, mercado, data_cotacao
     """
     frame = pd.read_sql_query(query, connection, params=(periodo,))
-    if frame.empty:
-        raise ValueError("nenhum retorno encontrado no período informado")
     frame["retorno_log"] = pd.to_numeric(frame["retorno_log"], errors="coerce")
     frame = frame.dropna(subset=["retorno_log"])
     frame["data_cotacao"] = pd.to_datetime(frame["data_cotacao"], errors="raise")
     return frame
 
 
-def resample_semanal(frame: pd.DataFrame, min_dias: int) -> pd.DataFrame:
-    """Agrega retornos diários em retornos semanais (soma dos log-retornos).
-
-    Cada semana termina na sexta-feira. Semanas com menos de `min_dias`
-    observações são descartadas.
-    """
-    saidas: list[pd.DataFrame] = []
-    for (produto, mercado), grupo in frame.groupby(["produto", "mercado"], sort=False):
-        serie = grupo.set_index("data_cotacao")["retorno_log"].sort_index()
-        por_semana = serie.resample("W-FRI").agg(["sum", "count"])
-        por_semana = por_semana[por_semana["count"] >= min_dias].rename(
-            columns={"sum": "retorno_log", "count": "n_dias"}
-        )
-        if por_semana.empty:
-            continue
-        por_semana["produto"] = produto
-        por_semana["mercado"] = mercado
-        saidas.append(por_semana.reset_index())
-    if not saidas:
-        return pd.DataFrame(
-            columns=["data_cotacao", "retorno_log", "n_dias", "produto", "mercado"]
-        )
-    return pd.concat(saidas, ignore_index=True)
+def agregar_serie(serie: pd.Series, frequencia: str, min_obs: int) -> pd.Series:
+    if frequencia == "diaria":
+        return serie
+    if frequencia == "semanal":
+        soma = serie.resample("W-FRI").sum(min_count=1)
+        contagem = serie.resample("W-FRI").count()
+        return soma[contagem >= min_obs]
+    n = int(frequencia[:-1])
+    limpo = serie.dropna()
+    chaves = np.arange(len(limpo)) // n
+    soma = limpo.groupby(chaves).sum(min_count=1)
+    contagem = limpo.groupby(chaves).size()
+    datas_fim = limpo.groupby(chaves).apply(lambda s: s.index[-1])
+    soma = soma[contagem == n]
+    soma.index = pd.DatetimeIndex(datas_fim.loc[soma.index].to_numpy())
+    return soma
 
 
-def construir_features(retornos: pd.Series) -> pd.DataFrame:
-    """Constrói features causais e o alvo r(t+1) de uma série de retornos.
-
-    Não remove retornos zero aqui: a agregação semanal já soma os retornos
-    diários e absorve os dias "grudentos" (zero). Manter os zeros preserva as
-    semanas sem variação como alvo legítimo de previsão.
-    """
-    r = retornos.astype(float)
+def construir_features_serie(serie: pd.Series) -> pd.DataFrame:
+    r = serie.astype(float)
     dados = pd.DataFrame(index=r.index)
     dados["r"] = r
     dados["r_pos"] = r.clip(lower=0)
@@ -191,49 +158,35 @@ def construir_features(retornos: pd.Series) -> pd.DataFrame:
         dados[f"r_pos_lag{lag}"] = dados["r_pos"].shift(lag)
         dados[f"r_neg_lag{lag}"] = dados["r_neg"].shift(lag)
     dados["vol7"] = r.rolling(7).std()
-    dados["vol21"] = r.rolling(21).std()
-    dados["media7"] = r.rolling(7).mean()
     dados["dia_semana"] = r.index.day_of_week
     dados["mes"] = r.index.month
     dados["alvo"] = r.shift(-1)
     return dados
 
 
-FEATURES_POS = ["r_pos"] + [f"r_pos_lag{lag}" for lag in LAGS]
-FEATURES_NEG = ["r_neg"] + [f"r_neg_lag{lag}" for lag in LAGS]
-FEATURES_BASE = (
-    ["r", "abs_r"]
-    + [f"r_lag{lag}" for lag in LAGS]
-    + ["vol7", "vol21", "media7", "dia_semana", "mes"]
+NUMERICAS_SIMETRICO = (
+    ["r", "abs_r"] + [f"r_lag{lag}" for lag in LAGS] + ["vol7", "dia_semana", "mes"]
 )
-FEATURES_COMPLETO = FEATURES_BASE + FEATURES_POS + FEATURES_NEG
+NUMERICAS_ASSIMETRICO = (
+    NUMERICAS_SIMETRICO
+    + ["r_pos", "r_neg"]
+    + [f"r_pos_lag{lag}" for lag in LAGS]
+    + [f"r_neg_lag{lag}" for lag in LAGS]
+)
 
-
-def dividir_temporal(
-    dados: pd.DataFrame, teste_inicio: str
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    corte = pd.Timestamp(teste_inicio)
-    treino = dados[dados.index < corte].dropna()
-    teste = dados[dados.index >= corte].dropna()
-    return treino, teste
-
-
-def treinar_e_prever(
-    modelo, treino_x: pd.DataFrame, treino_y: pd.Series, teste_x: pd.DataFrame
-) -> np.ndarray:
-    modelo.fit(treino_x, treino_y)
-    return modelo.predict(teste_x)
+# Para o teste linear de assimetria (sem "r" nem "abs_r", que são combinações
+# lineares de r⁺ e r⁻ e causariam colinearidade).
+LINEAR_FEATURES = [
+    "r_pos", "r_neg", "r_lag1", "r_lag3", "r_lag7", "vol7", "dia_semana", "mes"
+]
 
 
 def avaliar_regressao(y_true: pd.Series, y_pred: np.ndarray) -> dict[str, float]:
     y_true = np.asarray(y_true, dtype=float)
     y_pred = np.asarray(y_pred, dtype=float)
     mse_modelo = float(np.mean((y_true - y_pred) ** 2))
-    mse_bench = float(np.mean(y_true**2))  # benchmark no-change (r̂ = 0)
+    mse_bench = float(np.mean(y_true**2))
     r2_os = 1.0 - mse_modelo / mse_bench if mse_bench > 0 else float("nan")
-    f = 2.0 * y_true * y_pred
-    cw = float(f.mean() / (f.std(ddof=1) / np.sqrt(len(f)))) if len(f) > 1 else float("nan")
-    # acerto de direção (sinal da previsão igual ao sinal do retorno real)
     mascara = y_true != 0
     acerto = (
         float(np.mean(np.sign(y_pred[mascara]) == np.sign(y_true[mascara])))
@@ -242,65 +195,187 @@ def avaliar_regressao(y_true: pd.Series, y_pred: np.ndarray) -> dict[str, float]
     )
     return {
         "r2_os": r2_os,
-        "cw": cw,
         "mae": float(np.mean(np.abs(y_true - y_pred))),
         "rmse": float(np.sqrt(mse_modelo)),
         "acerto_direcao": acerto,
     }
 
 
-def avaliar_serie(
-    dados: pd.DataFrame, config: Configuracao
-) -> dict | None:
-    treino, teste = dividir_temporal(dados, config.teste_inicio)
-    if len(treino) < config.min_obs_treino or len(teste) < config.min_obs_teste:
+def combinar_p_valores(p_vals: list[float]) -> float:
+    validos = [p for p in p_vals if np.isfinite(p) and 0 < p <= 1]
+    if not validos:
+        return float("nan")
+    z = stats.norm.ppf(1.0 - np.array(validos))
+    z_comb = float(z.sum() / np.sqrt(len(validos)))
+    return float(stats.norm.sf(z_comb))
+
+
+def construir_painel(retornos: pd.DataFrame, config: Configuracao) -> pd.DataFrame:
+    partes: list[pd.DataFrame] = []
+    for (produto, mercado), grupo in retornos.groupby(
+        ["produto", "mercado"], sort=True
+    ):
+        if mercado not in MELHORES_ENTREPOSTOS:
+            continue
+        grupo = grupo.sort_values("data_cotacao")
+        serie = grupo.set_index("data_cotacao")["retorno_log"]
+        serie = agregar_serie(serie, config.frequencia, config.min_dias_semana)
+        if serie.empty:
+            continue
+        feats = construir_features_serie(serie)
+        feats["produto"] = produto
+        feats["mercado"] = mercado
+        partes.append(feats)
+    if not partes:
+        return pd.DataFrame()
+    return pd.concat(partes)
+
+
+def dm_semanal(
+    y_true: pd.Series, pred_sim: np.ndarray, pred_asim: np.ndarray, datas
+) -> tuple[float, float]:
+    """Diebold–Mariano com agregação por semana (erros correlacionados)."""
+    df = pd.DataFrame(
+        {
+            "y": np.asarray(y_true, dtype=float),
+            "sim": np.asarray(pred_sim, dtype=float),
+            "asim": np.asarray(pred_asim, dtype=float),
+            "semana": pd.Series(datas).dt.to_period("W").astype(str).to_numpy(),
+        }
+    )
+    df["d_sim"] = (df["y"] - df["sim"]) ** 2
+    df["d_asim"] = (df["y"] - df["asim"]) ** 2
+    sem = df.groupby("semana")[["d_sim", "d_asim"]].mean()
+    d = sem["d_sim"] - sem["d_asim"]
+    d = d[np.isfinite(d)]
+    if len(d) < 2 or d.std(ddof=1) == 0:
+        return float("nan"), float("nan")
+    dm = float(d.mean() / (d.std(ddof=1) / np.sqrt(len(d))))
+    p = float(stats.norm.sf(dm))
+    return dm, p
+
+
+def teste_wald_assimetria(treino: pd.DataFrame) -> dict:
+    """OLS com r⁺ e r⁻ separados + teste de Wald H0: β⁺ = β⁻.
+
+    Este é o teste que detecta assimetria em modelo linear (o desenho do
+    Wen et al.), ao contrário das árvores, que já separam alta/baixa sozinhas.
+    """
+    dados = treino.copy()
+    dummies = pd.get_dummies(dados[["produto", "mercado"]], drop_first=True)
+    X = pd.concat([dados[LINEAR_FEATURES].astype(float), dummies.astype(float)], axis=1)
+    X = sm.add_constant(X)
+    modelo = sm.OLS(dados["alvo"].astype(float), X).fit()
+    beta_pos = float(modelo.params["r_pos"])
+    beta_neg = float(modelo.params["r_neg"])
+    cov = modelo.cov_params()
+    var_diff = (
+        cov.loc["r_pos", "r_pos"]
+        + cov.loc["r_neg", "r_neg"]
+        - 2 * cov.loc["r_pos", "r_neg"]
+    )
+    wald = (beta_pos - beta_neg) / np.sqrt(var_diff) if var_diff > 0 else float("nan")
+    p = 2 * stats.norm.sf(abs(wald))
+    return {"beta_pos": beta_pos, "beta_neg": beta_neg, "wald": wald, "p": p}
+
+
+def avaliar(config: Configuracao, painel: pd.DataFrame) -> dict | None:
+    # one-hot de produto e mercado (categorias conhecidas, sem vazamento)
+    painel = pd.concat(
+        [painel, pd.get_dummies(painel["produto"], prefix="prod"),
+         pd.get_dummies(painel["mercado"], prefix="merc")],
+        axis=1,
+    )
+    col_cat = [c for c in painel.columns if c.startswith(("prod_", "merc_"))]
+    feats_sim = NUMERICAS_SIMETRICO + col_cat
+    feats_asim = NUMERICAS_ASSIMETRICO + col_cat
+
+    anos = sorted({int(a) for a in painel.index.year})
+    folds: list[dict] = []
+    for ano in anos:
+        treino = painel[painel.index.year < ano].dropna()
+        teste = painel[painel.index.year == ano].dropna()
+        if len(treino) < config.min_obs_treino or len(teste) < config.min_obs_teste:
+            continue
+        ytre = treino["alvo"]
+        yte = teste["alvo"]
+
+        # benchmarks
+        pred_pers = teste["r"].to_numpy()
+        pred_media = np.full(len(yte), float(ytre.mean()))
+        cal = LinearRegression().fit(treino[["mes", "dia_semana"]], ytre)
+        pred_cal = cal.predict(teste[["mes", "dia_semana"]])
+
+        rf_sim = RandomForestRegressor(
+            n_estimators=200, max_depth=4, min_samples_leaf=5, random_state=42
+        ).fit(treino[feats_sim], ytre)
+        rf_asim = RandomForestRegressor(
+            n_estimators=200, max_depth=4, min_samples_leaf=5, random_state=42
+        ).fit(treino[feats_asim], ytre)
+        gbm_sim = GradientBoostingRegressor(
+            n_estimators=50, max_depth=2, learning_rate=0.05, random_state=42
+        ).fit(treino[feats_sim], ytre)
+        gbm_asim = GradientBoostingRegressor(
+            n_estimators=50, max_depth=2, learning_rate=0.05, random_state=42
+        ).fit(treino[feats_asim], ytre)
+
+        pred_rf_sim = rf_sim.predict(teste[feats_sim])
+        pred_rf_asim = rf_asim.predict(teste[feats_asim])
+        pred_gbm_sim = gbm_sim.predict(teste[feats_sim])
+        pred_gbm_asim = gbm_asim.predict(teste[feats_asim])
+
+        dm_rf, p_rf = dm_semanal(yte, pred_rf_sim, pred_rf_asim, teste.index)
+        dm_gbm, p_gbm = dm_semanal(yte, pred_gbm_sim, pred_gbm_asim, teste.index)
+        wald = teste_wald_assimetria(treino)
+
+        folds.append(
+            {
+                "ano_teste": ano,
+                "n_treino": int(len(treino)),
+                "n_teste": int(len(teste)),
+                "persistencia": avaliar_regressao(yte, pred_pers),
+                "media_historica": avaliar_regressao(yte, pred_media),
+                "so_calendario": avaliar_regressao(yte, pred_cal),
+                "simetrico_rf": avaliar_regressao(yte, pred_rf_sim),
+                "assimetrico_rf": avaliar_regressao(yte, pred_rf_asim),
+                "simetrico_gbm": avaliar_regressao(yte, pred_gbm_sim),
+                "assimetrico_gbm": avaliar_regressao(yte, pred_gbm_asim),
+                "dm_rf": dm_rf,
+                "p_rf": p_rf,
+                "dm_gbm": dm_gbm,
+                "p_gbm": p_gbm,
+                "wald": wald,
+            }
+        )
+    if not folds:
         return None
 
-    ytre = treino["alvo"]
-    yte = teste["alvo"]
+    def media(campo: str) -> float:
+        return float(np.mean([f[campo]["r2_os"] for f in folds]))
 
-    # persistência: prever o retorno de hoje
-    pred_persistencia = teste["r"].to_numpy()
-    persistencia = avaliar_regressao(yte, pred_persistencia)
-
-    def rodar(features: list[str], regressor) -> dict:
-        modelo = regressor(random_state=42)
-        pred = treinar_e_prever(modelo, treino[features], ytre, teste[features])
-        return avaliar_regressao(yte, pred)
-
-    so_pos = rodar(FEATURES_POS, GradientBoostingRegressor)
-    so_neg = rodar(FEATURES_NEG, GradientBoostingRegressor)
-    completo = rodar(FEATURES_COMPLETO, GradientBoostingRegressor)
-    floresta = rodar(FEATURES_COMPLETO, RandomForestRegressor)
-
-    # importância (permutation) das features r⁺ vs r⁻ no modelo completo,
-    # avaliada fora da amostra (teste)
-    modelo_completo = GradientBoostingRegressor(random_state=42).fit(
-        treino[FEATURES_COMPLETO], ytre
-    )
-    perm = permutation_importance(
-        modelo_completo,
-        teste[FEATURES_COMPLETO],
-        yte,
-        scoring="neg_mean_squared_error",
-        n_repeats=10,
-        random_state=42,
-    )
-    importancias = dict(zip(FEATURES_COMPLETO, perm.importances_mean))
-    imp_pos = float(sum(importancias[c] for c in FEATURES_POS))
-    imp_neg = float(sum(importancias[c] for c in FEATURES_NEG))
+    p_rf_comb = combinar_p_valores([f["p_rf"] for f in folds])
+    p_gbm_comb = combinar_p_valores([f["p_gbm"] for f in folds])
+    wald_final = folds[-1]["wald"]  # último fold = maior treino
 
     return {
-        "n_treino": int(len(treino)),
-        "n_teste": int(len(teste)),
-        "persistencia": persistencia,
-        "so_pos": so_pos,
-        "so_neg": so_neg,
-        "completo": completo,
-        "floresta": floresta,
-        "imp_pos": imp_pos,
-        "imp_neg": imp_neg,
-        "assimetrico": bool(so_pos["r2_os"] > so_neg["r2_os"]),
+        "n_folds": len(folds),
+        "anos_teste": [f["ano_teste"] for f in folds],
+        "n_treino": int(np.mean([f["n_treino"] for f in folds])),
+        "n_teste": int(np.mean([f["n_teste"] for f in folds])),
+        "r2_os_persistencia": media("persistencia"),
+        "r2_os_media_historica": media("media_historica"),
+        "r2_os_so_calendario": media("so_calendario"),
+        "r2_os_simetrico_rf": media("simetrico_rf"),
+        "r2_os_assimetrico_rf": media("assimetrico_rf"),
+        "r2_os_simetrico_gbm": media("simetrico_gbm"),
+        "r2_os_assimetrico_gbm": media("assimetrico_gbm"),
+        "dm_rf": float(np.mean([f["dm_rf"] for f in folds])),
+        "p_rf_combinado": p_rf_comb,
+        "p_gbm_combinado": p_gbm_comb,
+        "wald_beta_pos": wald_final["beta_pos"],
+        "wald_beta_neg": wald_final["beta_neg"],
+        "wald_estatistica": wald_final["wald"],
+        "wald_p": wald_final["p"],
     }
 
 
@@ -319,24 +394,26 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
             status TEXT NOT NULL
         );
 
-        CREATE TABLE previsoes_series (
-            produto TEXT NOT NULL,
-            mercado TEXT NOT NULL,
+        CREATE TABLE resultado_painel (
+            id INTEGER PRIMARY KEY,
+            n_folds INTEGER NOT NULL,
+            anos_teste TEXT NOT NULL,
             n_treino INTEGER NOT NULL,
             n_teste INTEGER NOT NULL,
             r2_os_persistencia REAL,
-            r2_os_so_pos REAL,
-            r2_os_so_neg REAL,
-            r2_os_completo REAL,
-            r2_os_floresta REAL,
-            cw_so_pos REAL,
-            cw_so_neg REAL,
-            cw_completo REAL,
-            acerto_direcao_completo REAL,
-            imp_pos REAL,
-            imp_neg REAL,
-            assimetrico INTEGER NOT NULL,
-            PRIMARY KEY (produto, mercado)
+            r2_os_media_historica REAL,
+            r2_os_so_calendario REAL,
+            r2_os_simetrico_rf REAL,
+            r2_os_assimetrico_rf REAL,
+            r2_os_simetrico_gbm REAL,
+            r2_os_assimetrico_gbm REAL,
+            dm_rf REAL,
+            p_rf_combinado REAL,
+            p_gbm_combinado REAL,
+            wald_beta_pos REAL,
+            wald_beta_neg REAL,
+            wald_estatistica REAL,
+            wald_p REAL
         );
 
         CREATE TABLE resumo_previsao_individual (
@@ -347,55 +424,31 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
     )
 
 
-def inserir_serie(
-    connection: sqlite3.Connection, produto: str, mercado: str, registro: dict
-) -> None:
-    connection.execute(
-        """
-        INSERT INTO previsoes_series (
-            produto, mercado, n_treino, n_teste,
-            r2_os_persistencia, r2_os_so_pos, r2_os_so_neg,
-            r2_os_completo, r2_os_floresta,
-            cw_so_pos, cw_so_neg, cw_completo,
-            acerto_direcao_completo, imp_pos, imp_neg, assimetrico
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            produto, mercado, registro["n_treino"], registro["n_teste"],
-            registro["persistencia"]["r2_os"],
-            registro["so_pos"]["r2_os"],
-            registro["so_neg"]["r2_os"],
-            registro["completo"]["r2_os"],
-            registro["floresta"]["r2_os"],
-            registro["so_pos"]["cw"],
-            registro["so_neg"]["cw"],
-            registro["completo"]["cw"],
-            registro["completo"]["acerto_direcao"],
-            registro["imp_pos"],
-            registro["imp_neg"],
-            int(registro["assimetrico"]),
-        ),
-    )
-
-
 def construir_banco(args: argparse.Namespace) -> dict:
     source_path = Path(args.input_db)
     output = Path(args.output_db)
     output.parent.mkdir(parents=True, exist_ok=True)
 
     config = Configuracao(
-        periodo=args.periodo,
-        teste_inicio=args.teste_inicio,
         min_obs_treino=args.min_obs_treino,
         min_obs_teste=args.min_obs_teste,
         frequencia=args.frequencia,
         min_dias_semana=args.min_dias_semana,
     )
+    if config.frequencia not in ("diaria", "semanal") and not re.fullmatch(
+        r"\d+d", config.frequencia
+    ):
+        raise ValueError("frequência deve ser 'diaria', 'semanal' ou 'Nd'")
 
     source = abrir_origem(source_path)
-    retornos = carregar_retornos(source, config.periodo)
-    if config.frequencia == "semanal":
-        retornos = resample_semanal(retornos, config.min_dias_semana)
+    retornos = carregar_retornos(source, "treino")
+    painel = construir_painel(retornos, config)
+    if painel.empty:
+        raise ValueError("nenhuma série no painel")
+
+    registro = avaliar(config, painel)
+    if registro is None:
+        raise ValueError("nenhum fold com dados suficientes no painel")
 
     handle = tempfile.NamedTemporaryFile(
         prefix=".previsao-individual-",
@@ -408,8 +461,6 @@ def construir_banco(args: argparse.Namespace) -> dict:
 
     target: sqlite3.Connection | None = None
     parametros = {
-        "periodo": config.periodo,
-        "teste_inicio": config.teste_inicio,
         "min_obs_treino": config.min_obs_treino,
         "min_obs_teste": config.min_obs_teste,
         "frequencia": config.frequencia,
@@ -432,37 +483,37 @@ def construir_banco(args: argparse.Namespace) -> dict:
                 json.dumps(parametros, ensure_ascii=False, sort_keys=True),
             ),
         )
-
-        resultados: list[dict] = []
-        for (produto, mercado), grupo in retornos.groupby(
-            ["produto", "mercado"], sort=True
-        ):
-            if mercado not in MELHORES_ENTREPOSTOS:
-                continue
-            grupo = grupo.sort_values("data_cotacao")
-            serie = grupo.set_index("data_cotacao")["retorno_log"]
-            dados = construir_features(serie)
-            registro = avaliar_serie(dados, config)
-            if registro is None:
-                continue
-            inserir_serie(target, produto, mercado, registro)
-            resultados.append(
-                {
-                    "produto": produto,
-                    "mercado": mercado,
-                    **registro,
-                }
-            )
-
-        n_assimetricos = sum(1 for r in resultados if r["assimetrico"])
-        resumo = {
-            "series_avaliadas": len(resultados),
-            "assimetricos": n_assimetricos,
-            "nao_assimetricos": len(resultados) - n_assimetricos,
-        }
+        target.execute(
+            """
+            INSERT INTO resultado_painel (
+                n_folds, anos_teste, n_treino, n_teste,
+                r2_os_persistencia, r2_os_media_historica, r2_os_so_calendario,
+                r2_os_simetrico_rf, r2_os_assimetrico_rf,
+                r2_os_simetrico_gbm, r2_os_assimetrico_gbm, dm_rf,
+                p_rf_combinado, p_gbm_combinado,
+                wald_beta_pos, wald_beta_neg, wald_estatistica, wald_p
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                registro["n_folds"], json.dumps(registro["anos_teste"]),
+                registro["n_treino"], registro["n_teste"],
+                registro["r2_os_persistencia"], registro["r2_os_media_historica"],
+                registro["r2_os_so_calendario"], registro["r2_os_simetrico_rf"],
+                registro["r2_os_assimetrico_rf"], registro["r2_os_simetrico_gbm"],
+                registro["r2_os_assimetrico_gbm"], registro["dm_rf"],
+                registro["p_rf_combinado"], registro["p_gbm_combinado"],
+                registro["wald_beta_pos"], registro["wald_beta_neg"],
+                registro["wald_estatistica"], registro["wald_p"],
+            ),
+        )
         target.executemany(
             "INSERT INTO resumo_previsao_individual(indicador, valor) VALUES (?, ?)",
-            [(k, str(v)) for k, v in resumo.items()],
+            [
+                ("folds", str(registro["n_folds"])),
+                ("p_rf_combinado", str(registro["p_rf_combinado"])),
+                ("p_gbm_combinado", str(registro["p_gbm_combinado"])),
+                ("wald_p", str(registro["wald_p"])),
+            ],
         )
         target.execute(
             """
@@ -477,7 +528,7 @@ def construir_banco(args: argparse.Namespace) -> dict:
         target = None
         source.close()
         os.replace(temporary, output)
-        return {"saida": output, "resumo": resumo, "resultados": resultados}
+        return {"saida": output, "registro": registro}
     except Exception:
         if target is not None:
             target.close()
@@ -488,44 +539,33 @@ def construir_banco(args: argparse.Namespace) -> dict:
 
 def imprimir_resumo(resultado: dict) -> None:
     saida = resultado["saida"]
-    resumo = resultado["resumo"]
-    resultados = resultado["resultados"]
+    r = resultado["registro"]
 
     print(json.dumps({"saida": str(saida.resolve())}, ensure_ascii=False))
     print()
-    print("=== Resumo da previsão individual ===")
-    print(f"  séries avaliadas : {resumo['series_avaliadas']}")
-    print(f"  assimétricas     : {resumo['assimetricos']} (r⁺ prevê melhor que r⁻)")
-    print(f"  não assimétricas : {resumo['nao_assimetricos']}")
+    print("=== Previsão individual em painel (simétrico vs assimétrico) ===")
+    print(f"  folds (anos de teste)     : {r['n_folds']} {r['anos_teste']}")
+    print(f"  observações (treino/teste): {r['n_treino']} / {r['n_teste']}")
     print()
-
-    if not resultados:
-        print("Nenhuma série com dados suficientes.")
-        return
-
-    # séries onde o modelo "só r⁺" vence o "só r⁻" (fora da amostra)
-    assimetricas = [r for r in resultados if r["assimetrico"]]
-    assimetricas.sort(
-        key=lambda r: (-(r["so_pos"]["r2_os"] - r["so_neg"]["r2_os"]), -r["n_teste"])
-    )
-
-    print("=== Séries onde a alta prevê melhor que a baixa (assimétricas) ===")
-    print(
-        f"{'produto':<16}{'mercado':<18}{'n_test':>7}  "
-        f"{'R²_OS r⁺':>10}{'R²_OS r⁻':>10}{'R²_OS compl.':>12}{'imp r⁺':>10}{'imp r⁻':>10}"
-    )
-    for r in assimetricas[:20]:
-        print(
-            f"{r['produto']:<16}{r['mercado']:<18}{r['n_teste']:>7}  "
-            f"{r['so_pos']['r2_os']:>10.3f}{r['so_neg']['r2_os']:>10.3f}"
-            f"{r['completo']['r2_os']:>12.3f}"
-            f"{r['imp_pos']:>10.2g}{r['imp_neg']:>10.2g}"
-        )
+    print(f"  {'modelo':<22}{'R²_OS':>10}")
+    print(f"  {'persistência':<22}{r['r2_os_persistencia']:>10.3f}")
+    print(f"  {'média histórica':<22}{r['r2_os_media_historica']:>10.3f}")
+    print(f"  {'só calendário':<22}{r['r2_os_so_calendario']:>10.3f}")
+    print(f"  {'simétrico (RF)':<22}{r['r2_os_simetrico_rf']:>10.3f}")
+    print(f"  {'assimétrico (RF)':<22}{r['r2_os_assimetrico_rf']:>10.3f}")
+    print(f"  {'simétrico (GBM)':<22}{r['r2_os_simetrico_gbm']:>10.3f}")
+    print(f"  {'assimétrico (GBM)':<22}{r['r2_os_assimetrico_gbm']:>10.3f}")
     print()
-    print("Legenda: R²_OS > 0 = melhor que o benchmark 'no-change'. 'imp r⁺' e")
-    print("'imp r⁻' são a permutation importance (fora da amostra) somada das")
-    print("features de alta e de baixa, respectivamente.")
-    print("(a lista mostra no máximo as 20 mais assimétricas)")
+    print("  Teste de Diebold–Mariano (assimétrico vs simétrico, agrupado por semana):")
+    print(f"    RF : DM={r['dm_rf']:+.2f}  p combinado={r['p_rf_combinado']:.3f}")
+    print(f"    GBM: p combinado={r['p_gbm_combinado']:.3f}")
+    print()
+    print("  Teste de assimetria (modelo LINEAR + Wald, β⁺ = β⁻):")
+    print(f"    β(r⁺) = {r['wald_beta_pos']:+.4f}   β(r⁻) = {r['wald_beta_neg']:+.4f}")
+    print(f"    Wald = {r['wald_estatistica']:+.2f}   p = {r['wald_p']:.3f}")
+    print()
+    print("Legenda: R²_OS > 0 = melhor que 'não muda'. Wald: p < 0,05 = assimetria.")
+    print("(o teste de assimetria correto é o linear+Wald; árvores não detectam)")
 
 
 def main() -> int:

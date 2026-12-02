@@ -145,18 +145,33 @@ def avaliar_relacao(
 
     resultados: dict[int, dict] = {}
     for h in config.horizontes:
+        # baseline: resposta acumulada em TODOS os dias com origem finita
+        todas = [
+            resposta_acumulada(destino, i, h)
+            for i in range(len(origem))
+            if np.isfinite(origem[i])
+        ]
+        todas = [r for r in todas if r is not None]
+        baseline = float(np.mean(todas)) if todas else float("nan")
+
+        # eventos NÃO SOBREPOSTOS (gap mínimo de h observações entre eventos),
+        # para não inflar a significância em h=10
         resp_alta: list[float] = []
         resp_baixa: list[float] = []
+        ultimo_alta = -10**9
+        ultimo_baixa = -10**9
         for i in range(len(origem)):
             if not np.isfinite(origem[i]):
                 continue
             resposta = resposta_acumulada(destino, i, h)
             if resposta is None:
                 continue
-            if origem[i] >= limiar_alta:
+            if origem[i] >= limiar_alta and i - ultimo_alta >= h:
                 resp_alta.append(resposta)
-            elif origem[i] <= limiar_baixa:
+                ultimo_alta = i
+            elif origem[i] <= limiar_baixa and i - ultimo_baixa >= h:
                 resp_baixa.append(resposta)
+                ultimo_baixa = i
 
         if len(resp_alta) < config.min_eventos or len(resp_baixa) < config.min_eventos:
             resultados[h] = {"avaliavel": False}
@@ -164,22 +179,31 @@ def avaliar_relacao(
 
         media_alta = float(np.mean(resp_alta))
         media_baixa = float(np.mean(resp_baixa))
-        # magnitude (em módulo) das respostas
-        u, p = stats.mannwhitneyu(
-            np.abs(resp_alta), np.abs(resp_baixa), alternative="two-sided"
+        # resposta "anormal" (descontando o baseline)
+        anormal_alta = media_alta - baseline
+        anormal_baixa = media_baixa - baseline
+
+        # Teste COM SINAL: a resposta à alta (positiva) é maior que a resposta
+        # à baixa NA DIREÇÃO DO CHOQUE (-resposta à baixa, que é positiva)?
+        resp_baixa_dir = -np.array(resp_baixa)
+        _, p = stats.mannwhitneyu(
+            np.array(resp_alta), resp_baixa_dir, alternative="greater"
         )
-        direcao = (
-            "alta_maior" if abs(media_alta) > abs(media_baixa) else "baixa_maior"
-        )
+        if anormal_alta > -anormal_baixa:
+            direcao = "foguete"
+        else:
+            direcao = "contrario"
         resultados[h] = {
             "avaliavel": True,
             "n_alta": int(len(resp_alta)),
             "n_baixa": int(len(resp_baixa)),
             "media_resp_alta": media_alta,
             "media_resp_baixa": media_baixa,
+            "baseline": baseline,
+            "anormal_alta": anormal_alta,
+            "anormal_baixa": anormal_baixa,
             "p": float(p),
             "direcao": direcao,
-            "significativa": bool(p < config.alpha),
         }
     return resultados
 
@@ -209,6 +233,9 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
             n_baixa INTEGER,
             media_resp_alta REAL,
             media_resp_baixa REAL,
+            baseline REAL,
+            anormal_alta REAL,
+            anormal_baixa REAL,
             p_valor REAL,
             q_valor_fdr REAL,
             direcao TEXT,
@@ -238,13 +265,16 @@ def inserir_linha(
         INSERT INTO respostas_transmissao (
             produto, origem, destino, horizonte, avaliavel,
             n_alta, n_baixa, media_resp_alta, media_resp_baixa,
+            baseline, anormal_alta, anormal_baixa,
             p_valor, q_valor_fdr, direcao, significativa
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             produto, origem, destino, h, int(registro.get("avaliavel", False)),
             registro.get("n_alta"), registro.get("n_baixa"),
             registro.get("media_resp_alta"), registro.get("media_resp_baixa"),
+            registro.get("baseline"), registro.get("anormal_alta"),
+            registro.get("anormal_baixa"),
             registro.get("p"), q_fdr,
             registro.get("direcao"),
             int(registro.get("significativa", False))
@@ -320,6 +350,12 @@ def construir_banco(args: argparse.Namespace) -> dict:
         for a in avaliacoes:
             a["q_fdr"] = float("nan")
 
+    # a significância decide pelo q (FDR), não pelo p bruto
+    for a in avaliacoes:
+        a["registro"]["significativa"] = bool(
+            np.isfinite(a["q_fdr"]) and a["q_fdr"] < config.alpha
+        )
+
     handle = tempfile.NamedTemporaryFile(
         prefix=".event-study-", suffix=".tmp.sqlite", dir=output.parent, delete=False
     )
@@ -366,7 +402,8 @@ def construir_banco(args: argparse.Namespace) -> dict:
         n_foguete = sum(
             1
             for a in avaliacoes
-            if a["registro"]["direcao"] == "alta_maior" and a["registro"]["significativa"]
+            if a["registro"]["direcao"] == "foguete"
+            and a["registro"]["significativa"]
         )
         resumo = {
             "relacoes_x_horizontes_avaliados": len(avaliacoes),
@@ -410,35 +447,34 @@ def imprimir_resumo(resultado: dict) -> None:
     print(f"  foguete significativos         : {resumo['foguete_significativos']}")
     print()
 
-    # lista os casos "alta_maior" (resposta à alta > resposta à baixa)
+    # lista os casos "foguete" (resposta anormal à alta > à baixa)
     foguetes = [
         a
         for a in avaliacoes
-        if a["registro"]["direcao"] == "alta_maior"
+        if a["registro"]["direcao"] == "foguete"
     ]
     foguetes.sort(
         key=lambda a: (
-            -abs(a["registro"]["media_resp_alta"] - a["registro"]["media_resp_baixa"]),
+            -abs(a["registro"]["anormal_alta"] - a["registro"]["anormal_baixa"]),
             a["horizonte"],
         )
     )
     print("=== Relações onde a alta transmite mais que a baixa ===")
     print(
         f"{'produto':<14}{'origem -> destino':<28}{'h':>3}  "
-        f"{'resp. alta':>10}{'resp. baixa':>11}{'p':>8}{'q(FDR)':>8}{'*':>2}"
+        f"{'anorm. alta':>11}{'anorm. baixa':>13}{'n':>4}{'p':>7}{'q(FDR)':>8}{'*':>2}"
     )
     for a in foguetes[:30]:
         r = a["registro"]
         estrela = "*" if r["significativa"] else ""
         print(
             f"{a['produto']:<14}{a['origem'] + ' -> ' + a['destino']:<28}{a['horizonte']:>3}  "
-            f"{r['media_resp_alta']:>10.4f}{r['media_resp_baixa']:>11.4f}"
-            f"{r['p']:>8.3f}{a['q_fdr']:>8.3f}{estrela:>2}"
+            f"{r['anormal_alta']:>11.4f}{r['anormal_baixa']:>13.4f}"
+            f"{r['n_alta']:>4.0f}{r['p']:>7.3f}{a['q_fdr']:>8.3f}{estrela:>2}"
         )
     print()
-    print("Legenda: 'resp. alta/baixa' = resposta acumulada média do destino após")
-    print("uma alta/baixa forte da origem. * = p < alpha (sem FDR).")
-    print("(a lista mostra no máximo as 30 mais assimétricas)")
+    print("Legenda: 'anorm.' = resposta do destino ao choque menos a linha de base")
+    print("(dias sem evento). Comparação COM SINAL, janelas não sobrepostas.")
 
 
 def main() -> int:

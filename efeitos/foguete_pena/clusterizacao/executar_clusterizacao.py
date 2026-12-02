@@ -38,17 +38,15 @@ MIN_OBS = 50
 FEATURES = [
     "vol",
     "skew",
-    "razao_magnitude",
-    "razao_frequencia",
-    "razao_duracao",
+    "log_razao_magnitude",
+    "log_razao_frequencia",
     "autocorr_1",
 ]
 
-# As três assinaturas do Foguete e Pena (direção esperada)
+# As assinaturas do Foguete e Pena (agora em escala log, simétricas em torno de 0)
 ASSINATURAS_FOGUETE = {
-    "razao_magnitude": "> 1 (alta maior que baixa)",
-    "razao_frequencia": "< 1 (mais baixas que altas)",
-    "razao_duracao": "< 1 (baixa mais longa que alta)",
+    "log_razao_magnitude": "> 0 (alta maior que baixa)",
+    "log_razao_frequencia": "< 0 (mais baixas que altas)",
 }
 
 
@@ -151,18 +149,16 @@ def extrair_features(retornos: pd.Series) -> dict[str, float] | None:
     down = r[r < 0]
     if len(up) == 0 or len(down) == 0:
         return None
-    altas, baixas = comprimentos_runs(np.sign(r.to_numpy()))
-    if len(altas) == 0 or len(baixas) == 0:
-        return None
 
     mediana_up = float(up.median())
     mediana_down_abs = float(down.abs().median())
+    razao_mag = mediana_up / mediana_down_abs if mediana_down_abs > 0 else float("nan")
+    razao_freq = float(len(up)) / float(len(down))
     return {
         "vol": float(r.std()),
         "skew": float(r.skew()),
-        "razao_magnitude": mediana_up / mediana_down_abs if mediana_down_abs > 0 else float("nan"),
-        "razao_frequencia": float(len(up)) / float(len(down)),
-        "razao_duracao": float(altas.mean()) / float(baixas.mean()) if baixas.mean() > 0 else float("nan"),
+        "log_razao_magnitude": float(np.log(razao_mag)) if razao_mag > 0 else float("nan"),
+        "log_razao_frequencia": float(np.log(razao_freq)) if razao_freq > 0 else float("nan"),
         "autocorr_1": float(r.autocorr(lag=1)),
     }
 
@@ -186,7 +182,7 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
             produto TEXT NOT NULL,
             mercado TEXT NOT NULL,
             vol REAL, skew REAL,
-            razao_magnitude REAL, razao_frequencia REAL, razao_duracao REAL,
+            log_razao_magnitude REAL, log_razao_frequencia REAL,
             autocorr_1 REAL,
             cluster INTEGER NOT NULL,
             pca_1 REAL, pca_2 REAL,
@@ -197,7 +193,7 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
             cluster INTEGER PRIMARY KEY,
             tamanho INTEGER NOT NULL,
             vol REAL, skew REAL,
-            razao_magnitude REAL, razao_frequencia REAL, razao_duracao REAL,
+            log_razao_magnitude REAL, log_razao_frequencia REAL,
             autocorr_1 REAL
         );
 
@@ -236,6 +232,11 @@ def construir_banco(args: argparse.Namespace) -> dict:
 
     frame = pd.DataFrame(registros)
     X = frame[FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0)
+    # winsoriza as próprias features (corta outliers como a banana prata@foz)
+    for col in FEATURES:
+        lo = float(X[col].quantile(0.01))
+        hi = float(X[col].quantile(0.99))
+        X[col] = X[col].clip(lo, hi)
     X_std = RobustScaler().fit_transform(X)
 
     kmeans = KMeans(n_clusters=config.k, n_init=10, random_state=42).fit(X_std)
@@ -344,8 +345,8 @@ def imprimir_resumo(resultado: dict) -> None:
     print(f"  silhueta             : {resumo['silhueta']:.3f}")
     print()
     print("=== Perfil de cada cluster (médias das features) ===")
-    colunas = ["cluster", "tamanho", "vol", "skew", "razao_magnitude",
-               "razao_frequencia", "razao_duracao", "autocorr_1"]
+    colunas = ["cluster", "tamanho", "vol", "skew", "log_razao_magnitude",
+               "log_razao_frequencia", "autocorr_1"]
     print(perfis[colunas].round(3).to_string(index=False))
     print()
     print("Assinaturas do Foguete e Pena:")
