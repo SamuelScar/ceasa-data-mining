@@ -1,0 +1,68 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usetikzlibrary{arrows.meta,fit,positioning,backgrounds}
+
+\definecolor{texto}{HTML}{20313D}
+\definecolor{azul}{HTML}{24577A}
+\definecolor{verde}{HTML}{226B65}
+\definecolor{laranja}{HTML}{96552D}
+\definecolor{fundoazul}{HTML}{EDF3F7}
+\definecolor{fundoverde}{HTML}{EDF5F2}
+\definecolor{fundolaranja}{HTML}{FAF1E9}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    >={Stealth[length=2mm]},
+    caixa/.style={draw, rounded corners=2pt, fill=white, align=center,
+        minimum height=10mm, inner xsep=2mm, inner ysep=1.5mm,
+        text=texto, line width=.55pt},
+    pequena/.style={caixa, minimum width=36mm},
+    grande/.style={caixa, minimum width=48mm, minimum height=14mm},
+    avaliacao/.style={caixa, minimum width=48mm},
+    titulo/.style={font=\sffamily\bfseries\small, anchor=west},
+    seta/.style={->, line width=.6pt}
+]
+    \node[titulo, text=azul] (ta) at (-.1,1.1) {a\quad Base experimental comum};
+    \node[pequena, draw=azul] (raw) at (0,0) {\textbf{Cotações}\\[-1pt]\scriptsize originais preservadas};
+    \node[pequena, draw=azul] (prep) at (4.0,0) {\textbf{Pré-processamento}\\[-1pt]\scriptsize consolidação e R\$/kg};
+    \node[pequena, draw=azul] (series) at (8.0,0) {\textbf{Séries temporais}\\[-1pt]\scriptsize medianas e retornos};
+    \node[pequena, draw=azul] (tempo) at (12.0,0) {\textbf{Protocolo temporal}\\[-1pt]\scriptsize treino antes da avaliação};
+    \draw[seta, azul] (raw) -- (prep);
+    \draw[seta, azul] (prep) -- (series);
+    \draw[seta, azul] (series) -- (tempo);
+
+    \node[titulo, text=verde] (tb) at (-.1,-1.6) {b\quad Três efeitos no mesmo recorte};
+    \node[grande, draw=verde] (domino) at (0,-3.0)
+        {\textbf{Propagação (Dominó)}\\[-1pt]\scriptsize Granger, choques e classificação temporal};
+    \node[grande, draw=verde] (foguete) at (6.0,-3.0)
+        {\textbf{Foguete e Pena}\\[-1pt]\scriptsize assinaturas e resposta entre mercados};
+    \node[grande, draw=verde] (vol) at (12.0,-3.0)
+        {\textbf{Volatilidade}\\[-1pt]\scriptsize magnitude futura e classificação temporal};
+    \coordinate (ramo) at (8.0,-1.35);
+    \draw[seta, verde] (series.south) -- (ramo) -| (domino.north);
+    \draw[seta, verde] (ramo) -| (foguete.north);
+    \draw[seta, verde] (ramo) -| (vol.north);
+
+    \node[titulo, text=laranja] (tc) at (-.1,-4.65) {c\quad Evidência e interpretação};
+    \node[avaliacao, draw=laranja] (ident) at (0,-5.85)
+        {\textbf{Identificação}\\[-1pt]\scriptsize três efeitos; testes e FDR};
+    \node[avaliacao, draw=laranja] (pred) at (6.0,-5.85)
+        {\textbf{Predição}\\[-1pt]\scriptsize Dominó e volatilidade};
+    \node[avaliacao, draw=laranja] (limites) at (12.0,-5.85)
+        {\textbf{Limites}\\[-1pt]\scriptsize falsos positivos e validade};
+    \draw[seta, laranja] (ident) -- (pred);
+    \draw[seta, laranja] (pred) -- (limites);
+
+    \begin{scope}[on background layer]
+        \node[fill=fundoazul, rounded corners=3pt, fit=(ta)(raw)(tempo),
+            inner xsep=3mm, inner ysep=2.5mm] {};
+        \node[fill=fundoverde, rounded corners=3pt, fit=(tb)(domino)(vol),
+            inner xsep=3mm, inner ysep=2.5mm] {};
+        \node[fill=fundolaranja, rounded corners=3pt, fit=(tc)(ident)(limites),
+            inner xsep=3mm, inner ysep=2.5mm] {};
+    \end{scope}
+\end{tikzpicture}
+\end{document}

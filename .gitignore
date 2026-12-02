@@ -26,6 +26,10 @@ venv/
 *.synctex.gz
 *.toc
 
+# Documentos locais da disciplina
+/docs/01_introducao.pdf
+/docs/referencias_acm/
+
 # Bancos, datasets e arquivos compactados locais
 data/
 /resultados/

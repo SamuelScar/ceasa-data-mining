@@ -1,0 +1,893 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+\usepackage[brazil]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xurl}
+\usepackage{stfloats}
+
+\setcopyright{none}
+\settopmatter{printacmref=false, printfolios=true}
+\acmConference[TP2]{Trabalho Prático 2}{2026}{São João del-Rei, Brasil}
+
+\title[Dinâmica temporal dos preços nas CEASAs]{Identificação e Predição de
+Padrões Temporais nos Preços das CEASAs: Propagação, Assimetria e
+Volatilidade}
+
+\author{Arthur Henrique Moreira Santos}
+\author{Gabriel da Silva Souza}
+\author{Samuel de Souza Carvalho Almeida}
+\affiliation{%
+  \institution{Universidade Federal de São João del-Rei}
+  \department{Departamento de Ciência da Computação}
+  \city{São João del-Rei}
+  \state{Minas Gerais}
+  \country{Brasil}}
+
+\renewcommand{\shortauthors}{Santos, Souza e Almeida}
+
+\begin{abstract}
+Este trabalho investiga três fenômenos da dinâmica de preços agrícolas nas
+Centrais de Abastecimento (CEASAs): a propagação de aumentos entre mercados,
+denominada Efeito Dominó; a assimetria entre altas e baixas, conhecida como
+Efeito Foguete e Pena; e a ocorrência de períodos de alta volatilidade. A
+partir de 2.415.612 cotações brutas, foi construído um fluxo rastreável de
+consolidação, conversão para R\$/kg e formação de séries temporais para 12
+produtos e sete mercados. A identificação de precedência temporal empregou
+testes de Granger e correção de Benjamini--Hochberg. A previsão foi avaliada em
+divisões temporais, sem sorteio de observações e com transformações aprendidas
+somente no treino. Das 268 direções testadas, 62 permaneceram significativas
+após a correção. No teste reservado do Efeito Dominó, uma regressão logística
+obteve F1 de 0,5912, \textit{average precision} de 0,5808 e MCC de 0,1958, mas
+55,4\% dos alertas foram falsos. Para Foguete e Pena, cinco das 75 séries
+avaliadas apresentaram assimetria individual, enquanto nenhuma das 248
+comparações entre mercados permaneceu significativa após múltiplos testes. Na
+previsão de volatilidade, a regressão logística superou a prevalência nas duas
+validações, com PR-AUC de 0,2429 e 0,2544, mas precisão inferior a 20\%. Os
+resultados mostram sinais estatísticos e preditivos distintos para os três
+fenômenos, insuficientes para sustentar um sistema operacional de alertas.
+\end{abstract}
+
+\ccsdesc[500]{Applied computing~Agriculture}
+\ccsdesc[500]{Mathematics of computing~Time series analysis}
+\ccsdesc[300]{Computing methodologies~Supervised learning by classification}
+
+\keywords{CEASA, séries temporais, transmissão de preços, Efeito Dominó,
+Foguete e Pena, volatilidade, validação temporal}
+
+\begin{document}
+\maketitle
+
+\section{Introdução}
+
+As Centrais de Abastecimento concentram a comercialização atacadista de
+produtos agrícolas e publicam cotações que refletem condições de oferta,
+demanda, sazonalidade, logística e características regionais. Quando esses
+registros são observados ao longo do tempo, três perguntas relacionadas se
+tornam relevantes: um aumento em um mercado aparece posteriormente em outros;
+os preços sobem de maneira diferente daquela com que caem; e períodos de
+grande oscilação podem ser antecipados? Essas perguntas correspondem,
+respectivamente, ao Efeito Dominó, ao Efeito Foguete e Pena e à alta
+volatilidade.
+
+Os três fenômenos são o núcleo deste estudo. Eles não são tratados como três
+experimentos independentes: compartilham a mesma base, as mesmas regras de
+construção das séries e o princípio de que o futuro não pode participar da
+preparação do passado. Ao mesmo tempo, cada fenômeno requer uma definição
+estatística própria. Propagação envolve uma origem, um destino e uma resposta
+posterior; assimetria compara altas e baixas; e volatilidade descreve a
+magnitude de oscilações futuras em uma mesma série.
+
+A comparação entre mercados depende de um tratamento cuidadoso. A base bruta
+contém diferenças de escrita dos produtos, múltiplas apresentações, preços por
+massa, volume ou unidade, versões simultâneas da mesma cotação e valores
+suspeitos. Uma mudança de embalagem não pode ser confundida com uma mudança
+econômica. Além disso, decisões aprendidas com todo o histórico poderiam vazar
+informação das avaliações para o treino. Por isso, o fluxo preserva a origem
+dos registros, documenta exclusões e reaprende referências de conversão e
+filtragem dentro de cada contexto temporal.
+
+A pergunta geral do artigo é: \emph{quais padrões de propagação, assimetria e
+volatilidade podem ser identificados nas cotações das CEASAs e em que medida
+esses padrões são previsíveis fora da amostra?} A resposta exige separar
+significância estatística, capacidade de ordenar eventos e utilidade de um
+limiar operacional. Uma relação de Granger, por exemplo, indica precedência
+temporal com ganho informacional, não causalidade econômica direta. Da mesma
+forma, uma PR-AUC acima da prevalência não garante poucos falsos alertas.
+
+As contribuições são:
+
+\begin{itemize}
+    \item um protocolo comum e rastreável para preparar cotações heterogêneas
+    e construir séries comparáveis de preços agrícolas;
+    \item uma análise integrada de propagação, assimetria e volatilidade,
+    preservando as definições e os testes próprios de cada efeito;
+    \item uma avaliação temporal da previsão de propagação e de alta
+    volatilidade, acompanhada de baselines, múltiplas métricas e análise de
+    falsos positivos;
+    \item uma síntese dos diferentes níveis de evidência, incluindo resultados
+    não significativos e limites de validade.
+\end{itemize}
+
+A versão atual possui resultados preditivos congelados para Dominó e
+volatilidade. Para Foguete e Pena, há identificação individual e um estudo de
+resposta entre mercados, mas ainda não existe uma avaliação preditiva concluída
+e comparável. Essa diferença é mantida explícita para não apresentar uma
+análise descritiva como previsão.
+
+% Registra a figura cedo para posicioná-la no rodapé, após a abertura da
+% metodologia; o detalhamento começa na página seguinte à visão geral.
+\begin{figure*}[!b]
+    \centering
+    \includegraphics[width=\textwidth]{figuras/domino/fluxo_metodologico_acm.pdf}
+    \caption{Fluxo integrado da análise. Propagação, assimetria e
+    volatilidade compartilham a preparação das séries, mas possuem definições
+    e evidências próprias. Predição supervisionada concluída refere-se ao
+    Dominó e à volatilidade.}
+    \Description{Fluxograma horizontal em três faixas. A primeira apresenta
+    cotações, pré-processamento, séries e protocolo temporal. A segunda divide
+    o estudo em propagação, Foguete e Pena e volatilidade. A terceira reúne
+    identificação, predição e análise das limitações.}
+    \label{fig:fluxo-metodologico}
+\end{figure*}
+
+\section{Trabalhos Relacionados}
+
+O teste de Granger verifica se valores passados de uma série acrescentam
+informação à previsão de outra além do próprio histórico da variável prevista
+\cite{granger1969}. A interpretação é de precedência temporal preditiva; fatores
+externos ou variáveis omitidas podem explicar a associação. A revisão de
+Shojaie e Fox discute extensões multivariadas, estabilidade, seleção
+estruturada e modelos não lineares \cite{shojaie2022}. No domínio agrícola,
+Oliveira et al. aplicaram Granger à transmissão regional dos preços de tomate
+no Ceará, encontrando relações bilaterais e unidirecionais conforme o produto
+\cite{oliveira2023}.
+
+O nome Efeito Dominó é usado neste trabalho como analogia a uma sequência em
+que um evento inicial é seguido por consequências em outras unidades. A
+literatura de segurança de processos emprega o termo nesse sentido sequencial
+\cite{swuste2019}; aqui, porém, as unidades são mercados e os eventos são
+movimentos de preço, não acidentes.
+
+O Efeito Foguete e Pena descreve o ajuste assimétrico no qual preços sobem mais
+rápido ou com maior intensidade do que caem. Bacon introduziu a metáfora no
+estudo de combustíveis \cite{bacon1991}; Peltzman encontrou assimetria em uma
+ampla variedade de mercados \cite{peltzman2000}; e Meyer e von Cramon-Taubadel
+revisaram métodos de transmissão assimétrica de preços, inclusive no domínio
+agrícola \cite{meyer2004}. Essas referências motivam avaliar magnitude,
+frequência e duração das mudanças, além da transmissão entre mercados.
+
+Oscilações de variância ao longo do tempo são uma propriedade clássica de
+séries econômicas. Modelos ARCH formalizaram a dependência da variância
+condicional em valores passados \cite{engle1982}. O objetivo aqui é mais
+restrito: classificar se a magnitude conjunta dos próximos cinco retornos será
+alta em relação ao histórico da própria série. Essa formulação permite usar o
+mesmo desenho temporal aplicado às demais tarefas.
+
+A avaliação de modelos temporais deve respeitar a ordem cronológica;
+partições aleatórias tendem a produzir estimativas inadequadas quando a
+distribuição muda com o tempo \cite{cerqueira2020}. Em classes menos frequentes,
+curvas precisão--revocação são mais informativas que ROC isoladamente
+\cite{saito2015}, enquanto o MCC complementa o F1 ao incorporar os quatro
+quadrantes da matriz de confusão \cite{chicco2020}. Trabalhos aplicados de
+detecção temporal também mostram que falsos positivos e carga operacional
+precisam ser discutidos, e não ocultados por uma métrica agregada
+\cite{hundman2018}.
+
+\section{Metodologia}
+\label{sec:metodologia}
+
+A Figura~\ref{fig:fluxo-metodologico} apresenta a visão geral do estudo.
+A descrição a seguir detalha esse percurso: cotações, pré-processamento,
+séries temporais e protocolo temporal, seguidos pela análise de Granger,
+pelos três efeitos e pelos critérios de avaliação.
+
+\clearpage
+
+\subsection{Base experimental comum}
+\label{sec:base-comum}
+
+\subsubsection{Cotações}
+
+A base foi produzida por um coletor de cotações das CEASAs e relaciona
+produtos, apresentações, entrepostos, coletas e proveniências. Reúne registros
+de coleta própria e de complemento PROHORT, com a proveniência preservada.
+O retrato usado
+na reprodução de 1º de dezembro de 2026 contém 2.415.612 cotações brutas.
+
+O recorte analítico contém 12 produtos e sete mercados entre 4 de janeiro de
+2022 e 31 de outubro de 2026. A cesta inclui batata, tomate, cebola, cenoura,
+morango, beterraba, melão, pimentões, batata-doce, banana-prata e quiabo. Os
+mercados foram fixados pela disponibilidade de histórico comparável, não por
+representatividade nacional.
+
+\subsubsection{Pré-processamento}
+
+A seleção das coletas mais recentes e a consolidação de versões produziram
+2.407.452 identidades. Depois das exclusões de mapeamento e do corte analítico,
+1.855.586 cotações permaneceram utilizáveis em R\$/kg.
+
+O nome do produto é normalizado sem remover termos de variedade. Para cada
+identidade, versões da coleta escolhida são consolidadas pela mediana dos
+preços. Apresentações com massa explícita recebem conversão exata; combinações
+de quantidade e peso recebem conversão calculada. Regras inferidas exigem
+suporte mínimo e concordância de pesos explícitos, sem usar o preço para
+escolher a conversão. Volumes sem densidade, unidades sem peso e intervalos sem
+denominador único não são convertidos.
+
+Valores suspeitos são identificados dentro de grupos de produto, entreposto e
+apresentação por referências aprendidas somente no treino. O procedimento não
+corrige valores: mantém o original no banco bruto e registra o motivo da
+exclusão. Essa decisão evita criar artificialmente semelhanças entre mercados,
+mas pode remover extremos econômicos reais.
+
+\subsubsection{Séries temporais}
+
+Quando existem várias cotações do mesmo produto, mercado e data, utiliza-se a
+mediana diária do preço comum em R\$/kg. Sábados e domingos não entram nas
+séries analíticas. Lacunas curtas podem ser preenchidas pelo último valor por
+no máximo três datas de segunda a sexta; o marcador de observação real é
+preservado. Lacunas maiores iniciam outro segmento e não podem criar retornos
+ou defasagens artificiais.
+
+Os preços são transformados em retornos logarítmicos,
+
+\begin{equation}
+    r_t = \ln(P_t) - \ln(P_{t-1}),
+\end{equation}
+
+\noindent em que $P_t$ é a mediana diária. Valores preenchidos auxiliam o
+alinhamento, mas não contam para admitir um par, iniciar um choque ou confirmar
+uma resposta. O calendário não contém uma lista específica de feriados.
+
+\subsubsection{Protocolo temporal}
+
+O protocolo temporal é transversal à preparação da base e às análises de cada
+efeito. As análises preditivas usam janelas crescentes, resumidas na
+Tabela~\ref{tab:dados-protocolo}. Em cada divisão, referências de conversão e
+filtragem, séries, relações de Granger, limites de eventos, imputações,
+padronização e codificação categórica são aprendidos somente no treino. Não há
+embaralhamento. Eventos cuja janela de resposta ultrapassa a fronteira da
+partição são retirados por uma regra de purga.
+
+\begin{table*}[t]
+    \caption{Base comum e recortes temporais das análises.}
+    \label{tab:dados-protocolo}
+    \centering
+    \small
+    \begin{tabular}{p{3.8cm}p{3.0cm}p{9.2cm}}
+        \toprule
+        \textbf{Componente} & \textbf{Dimensão} & \textbf{Definição} \\
+        \midrule
+        Banco bruto & 2.415.612 cotações & Retrato preservado da origem, antes da consolidação e das exclusões. \\
+        Saída analítica & 1.855.586 cotações & Registros com produto, mercado e preço comum utilizável em R\$/kg. \\
+        Recorte das séries & 12 produtos, 7 mercados & 84 combinações materializadas; 175.160 cotações entram no recorte de Granger. \\
+        Validação 1 & treino 2022--2023 & Avaliação em 2024 para Dominó e volatilidade. \\
+        Validação 2 & treino 2022--2024 & Avaliação de janeiro a outubro de 2025. \\
+        Avaliação final & treino até out. 2025 & Teste reservado de nov. 2025 a out. 2026, usado oficialmente pelo Dominó. \\
+        \bottomrule
+    \end{tabular}
+\end{table*}
+
+\subsection{Análise de Granger}
+\label{sec:metodo-granger}
+
+A partir das séries da base comum, esta etapa seleciona relações direcionadas
+entre mercados. As relações aprovadas alimentam o Efeito Dominó e a análise de
+transmissão de Foguete e Pena, detalhados nas subseções seguintes.
+
+\subsubsection{Formação e qualificação dos pares}
+
+Para cada um dos 12 produtos, formam-se os 21 pares possíveis entre sete
+mercados, totalizando 252 pares candidatos. Um par é elegível quando as duas
+séries possuem pelo menos 400 datas de segunda a sexta realmente observadas em
+comum no treino. Valores preenchidos para representar lacunas curtas não contam
+para esse limite, que corresponde a aproximadamente um ano e meio de
+observações de segunda a sexta. Pares ausentes ou com sobreposição insuficiente
+permanecem registrados com o motivo da exclusão.
+
+Nos pares elegíveis, os retornos são recalculados em segmentos comuns,
+interrompidos quando existe lacuna em qualquer uma das séries. A
+estacionariedade é examinada no maior segmento contínuo, exigindo pelo menos 30
+retornos e série não constante. O par prossegue somente quando ambas as séries
+apresentam simultaneamente ADF com $p<0{,}05$ e KPSS com $p>0{,}05$. O ADF usa
+constante e escolhe internamente as defasagens pelo BIC, enquanto o KPSS usa
+constante e seleção automática de defasagens. A concordância entre testes com
+hipóteses nulas distintas reduz a dependência de um único diagnóstico.
+
+\subsubsection{Especificação, seleção de defasagens e inferência}
+
+As duas direções de cada par aprovado são avaliadas separadamente. Para uma
+direção $A\rightarrow B$, o modelo restrito contém o passado do destino,
+
+\begin{equation}
+ r^B_t=c+\sum_{i=1}^{p}\phi_i r^B_{t-i}+\varepsilon_t,
+\end{equation}
+
+\noindent enquanto o modelo irrestrito acrescenta o passado da origem,
+
+\begin{equation}
+ r^B_t=c+\sum_{i=1}^{p}\phi_i r^B_{t-i}
+ +\sum_{i=1}^{p}\beta_i r^A_{t-i}+\varepsilon_t.
+\end{equation}
+
+São avaliadas de uma a dez defasagens. Todos os modelos usam a mesma amostra,
+iniciada depois da décima defasagem, para impedir que o BIC favoreça uma ordem
+apenas por dispor de mais observações. Seleciona-se o menor BIC e, em caso de
+empate, o menor número de defasagens. Segmentos separados por lacunas não são
+concatenados. Amostra insuficiente, matriz sem posto completo ou resíduo nulo
+produz status de erro, e não um valor $p$ artificial.
+
+O teste F avalia a hipótese nula $\beta_1=\cdots=\beta_p=0$: sob essa hipótese,
+o passado da origem não acrescenta informação ao passado do destino. Somente o
+valor $p$ da ordem escolhida em cada direção testada participa da correção
+global de Benjamini--Hochberg, com FDR de 5\% \cite{benjamini1995}. A aprovação principal
+exige $q<0{,}05$; significância apenas no valor $p$ bruto não encaminha a
+relação para as análises de propagação e transmissão assimétrica. O resultado
+é interpretado como precedência temporal preditiva no sentido de Granger, não
+como prova de causalidade direta, pois fatores externos ou não observados podem
+explicar a associação.
+
+\subsubsection{Diagnósticos, previsão e robustez}
+
+Depois da escolha da ordem, aplica-se o teste de Ljung--Box aos resíduos dos
+modelos no maior segmento contínuo, ajustando os graus de liberdade à ordem
+autorregressiva. O diagnóstico do modelo irrestrito é considerado adequado
+quando não rejeita a hipótese de ausência de autocorrelação residual a 5\%.
+Os modelos restrito e irrestrito também realizam previsões de um passo à frente
+no período posterior ao treino, com coeficientes
+fixos. Comparam-se RMSE e MAE no conjunto geral e nos dias em que o retorno do
+destino supera o maior valor entre zero e seu percentil 90 aprendido no treino.
+A avaliação geral exige pelo menos 30 observações; o recorte de altas exige
+pelo menos dez ocorrências.
+
+Uma relação recebe a classificação experimental de robusta somente quando
+atende simultaneamente a três condições: significância após FDR, resíduos
+irrestritos adequados e redução de RMSE e MAE fora da amostra. Essa classificação
+não substitui o critério principal nem altera automaticamente a entrada no
+Efeito Dominó; ela verifica se a significância estatística também se traduz em
+estabilidade diagnóstica e ganho preditivo.
+
+As análises de robustez foram conduzidas exclusivamente nas duas validações
+temporais. Foram comparados limites máximos de 5, 10, 15 e 20 defasagens e
+preenchimento de lacunas por zero, uma ou três datas de segunda a sexta.
+Modelos condicionados pelos demais mercados verificam se a associação
+bivariada persiste após incorporar informação de terceiros. A composição
+dessas redes é fixada pela cobertura do primeiro treino e mantida na segunda
+validação. Janelas expansivas, com 18 meses iniciais e avaliação nos seis meses
+seguintes, examinam a estabilidade temporal das relações condicionais.
+
+Também foram examinadas separação entre retornos positivos e negativos,
+covariâncias robustas HAC segmentada e HC3, agregação semanal e calendário
+operacional derivado das cotações. Na comparação de covariâncias, mantêm-se
+amostra, coeficientes, defasagens e previsões, isolando o efeito sobre a
+inferência. Nenhuma alternativa foi escolhida ou ajustada pela inspeção do
+teste final.
+
+\subsection{Efeito Dominó}
+\label{sec:metodo-domino}
+
+\subsubsection{Definição e elegibilidade dos eventos}
+
+Em uma relação significativa $A\rightarrow B$, uma alta forte na origem é um
+retorno observado que supera simultaneamente 5\% e o percentil 90 aprendido no
+treino da própria série:
+
+\begin{equation}
+ L=\max\{\ln(1+0{,}05),Q_{0{,}90}(r_{\mathrm{treino,obs}})\}.
+\end{equation}
+
+O evento é positivo quando o preço observado no destino acumula, nas cinco
+datas de segunda a sexta seguintes, uma alta que atinge o limite da própria
+série de destino. O preço-base e a resposta precisam ser observados, e a janela
+não pode atravessar uma fronteira entre partições. Movimentos fortes
+simultâneos são preservados para auditoria, mas não representam propagação
+posterior. Um caso recebe rótulo negativo quando existe ao menos uma cotação
+futura observada e o limite não é atingido; ausência de preço-base ou de toda
+cobertura futura produz rótulo nulo, não um negativo artificial.
+
+Cada linha elegível representa produto, origem, destino e data do choque. O
+identificador de grupo é formado por produto, origem e data, reunindo destinos
+que nasceram do mesmo movimento inicial. Esses destinos permanecem como
+perguntas preditivas distintas. Na análise de sensibilidade por grupo, cada
+linha recebe peso $1/n_g$, sendo $n_g$ o número de destinos associados ao choque;
+assim, cada grupo soma peso um. A cobertura futura dos negativos também é
+examinada exigindo de uma a cinco observações,
+sem alterar o modelo ou o limiar já congelados.
+
+\subsubsection{Atributos e prevenção de vazamento}
+
+Os 81 preditores são calculados exclusivamente com informações disponíveis até
+a data do choque. Eles descrevem: identificação da relação e localização dos
+mercados; calendário; estatísticas da relação de Granger; intensidade do
+choque e limites históricos; preços na data; qualidade das cotações; retornos
+defasados de 1 a 10 datas; e medidas de média, dispersão e cobertura em janelas de 5, 10 e 20
+datas. Oito atributos são categóricos e 73 seguem o fluxo numérico.
+
+Em cada divisão, imputação, padronização e codificação são ajustadas novamente
+somente com o treino. Valores numéricos ausentes recebem a mediana do treino e,
+quando a ausência aparece no treino, um indicador de ausência. A padronização
+usa a média e o desvio-padrão do treino; categorias ausentes recebem um nível
+próprio e são codificadas por \textit{one-hot}, ignorando níveis inéditos fora
+do treino. Data da resposta, maior alta posterior, quantidade de observações
+futuras e demais campos
+calculados depois do choque ficam fisicamente separados em uma tabela de
+auditoria. Essa separação reduz o risco de que campos úteis para conferência
+sejam incluídos acidentalmente na matriz preditiva.
+
+\subsubsection{Seleção e avaliação temporal}
+
+Foram comparadas referências de prevalência e taxa histórica por relação,
+regressão logística, árvore de decisão, Random Forest, Gradient Boosting e SVM
+RBF, totalizando 25 configurações predefinidas. A referência de prevalência
+atribui a todos os eventos a proporção positiva do treino; a referência por
+relação usa a frequência histórica de produto--origem--destino, suavizada pela
+prevalência global para reduzir estimativas extremas em grupos pequenos.
+Modelos estocásticos usam semente 42. Cada configuração é ajustada do zero nas
+duas divisões temporais, sem embaralhamento. O mesmo grupo de choque
+permanece de um único lado do corte, e eventos cuja janela de resposta atravessa
+a fronteira temporal são purgados.
+
+Para cada configuração, um único limiar é escolhido para as duas validações
+entre 0,05 e 0,95, em passos de 0,05. A seleção usa o F1 médio; empates são
+resolvidos por MCC, precisão e proximidade de 0,50. Depois, os modelos são
+comparados pelo F1 médio, usando PR-AUC e MCC como critérios subsequentes. A
+configuração congelada foi regressão logística com $C=10$, pesos de classe e
+limiar 0,25. Somente após o congelamento de modelo, atributos, hiperparâmetros e
+limiar realizou-se o ajuste no desenvolvimento até outubro de 2025 e a aplicação
+ao teste reservado com todos esses componentes fixos.
+
+\subsection{Efeito Foguete e Pena}
+\label{sec:metodo-foguete}
+
+% Pendência de rastreabilidade: as assinaturas abaixo preservam o protocolo
+% descrito no relatório original e associado às tabelas consolidadas. O código
+% atual de assimetria_individual usa Mann--Whitney para duração, não realiza a
+% winsorização aqui descrita e interrompe sequências nos retornos nulos. Além
+% disso, o event study atual testa respostas brutas com sinal e usa respostas
+% anormais na descrição dos efeitos. Conferir a versão que gerou os resultados
+% antes de harmonizar essas descrições; não substituir os números existentes.
+
+Esta etapa usa as séries temporais para caracterizar assinaturas individuais
+e as relações de Granger para examinar a transmissão assimétrica entre mercados.
+
+\subsubsection{Assinaturas individuais}
+
+O efeito é avaliado por três assinaturas. A magnitude compara as medianas
+$M^+=\operatorname{med}(r\mid r>0)$ e
+$M^-=\operatorname{med}(|r|\mid r<0)$, esperando $M^+/M^->1$. A frequência
+compara $n^+/n^-$, esperando valor menor que um. A duração compara os
+comprimentos médios das sequências positivas e negativas, também esperando
+razão menor que um.
+
+Como cerca de 75\% dos retornos da série mediana são nulos, dias sem mudança
+quebrariam artificialmente as sequências e comprimiriam as medidas de
+assimetria. As assinaturas usam, portanto, somente dias de mudança, após
+winsorização nos percentis 1 e 99 para limitar a influência de extremos. Séries
+com menos de 50 retornos não nulos são consideradas insuficientes.
+
+Magnitude é avaliada por Mann--Whitney bilateral, frequência por teste binomial
+bilateral sob equilíbrio entre altas e baixas, e duração pelo teste de
+sequências de Wald--Wolfowitz. Os três valores $p$ individuais são interpretados
+com $\alpha=0{,}05$. Uma série é classificada operacionalmente como Foguete e
+Pena quando as três assinaturas apontam na direção esperada e pelo menos uma é
+significativa, ou quando duas são significativas nessa direção. Essa regra
+combina evidências complementares para caracterização; ela não equivale a um
+único teste conjunto com nível global de significância.
+
+\subsubsection{Transmissão entre mercados}
+
+Para a transmissão, choques na origem são retornos acima do percentil 90 ou
+abaixo do percentil 10 da própria série. Em cada relação de Granger, calcula-se
+a resposta acumulada do destino nos horizontes $h\in\{1,3,5,10\}$. Uma linha de
+base, obtida com os dias em que a origem possui retorno observado, é subtraída
+para produzir a resposta anormal. Choques consecutivos precisam estar separados
+por pelo menos o horizonte analisado, evitando que janelas sobrepostas inflem a
+evidência.
+
+A resposta anormal à alta é comparada ao negativo da resposta anormal à baixa
+por Mann--Whitney unilateral. Nessa etapa, os valores $p$ de todas as relações e
+horizontes formam uma única família e recebem correção de
+Benjamini--Hochberg, com FDR de 5\%. A correção global aplica-se à transmissão;
+as assinaturas individuais anteriores integram a classificação operacional das
+séries.
+
+Essa etapa identifica e caracteriza assimetria, mas não constitui uma tarefa
+de previsão fora da amostra: não há, nos resultados congelados, um modelo que
+antecipe a ocorrência do Foguete e Pena em datas futuras. Uma tarefa desse tipo
+precisa ser definida e validada antes que se afirme predição do terceiro
+fenômeno.
+
+\subsection{Previsão de alta volatilidade}
+\label{sec:metodo-volatilidade}
+
+Esta análise utiliza diretamente as séries temporais da base comum, sem exigir
+relações significativas de Granger.
+
+\subsubsection{Alvo e elegibilidade}
+
+Para cada produto e mercado, a magnitude futura é a raiz da soma dos quadrados
+dos cinco retornos seguintes. O alvo é positivo quando essa magnitude supera o
+percentil 90 dos alvos completos do treino da própria série. Exigem-se os cinco
+retornos observados no mesmo segmento. Uma série participa quando possui pelo
+menos 100 alvos completos de treino e as duas classes. O percentil é específico
+por série, mas o classificador é global e reúne as amostras de todas as séries
+elegíveis. Em cada divisão, o limite é aprendido somente no treino e permanece
+fixo para rotular os períodos seguintes; cada alvo exige os cinco retornos
+futuros completos dentro da própria partição.
+
+\subsubsection{Atributos, modelos e validação}
+
+Os atributos incluem produto, mercado, calendário, retorno atual e absoluto,
+defasagens de 1, 2, 3 e 5 datas e medidas históricas de volatilidade, média e
+cobertura em janelas de 5, 10 e 20 datas. A imputação de ausências, a
+padronização dos atributos numéricos e a codificação das categorias são
+aprendidas somente no treino de cada divisão e então aplicadas sem reajuste ao
+período seguinte.
+
+Foram comparados regressão logística, Random Forest e Gradient Boosting, além
+de baselines de prevalência e persistência. A prevalência devolve a proporção
+positiva do treino; na persistência, o desvio-padrão histórico da janela de
+cinco datas, encerrada na data da previsão, é comparado ao limite aprendido
+para a série. Diferentemente do Dominó, não houve busca de limiar: o ponto de
+decisão permaneceu fixo em 0,5.
+Assim, o F1 reportado não resulta de otimização específica do limiar.
+
+As duas validações usam os mesmos recortes temporais gerais: treino em
+2022--2023 e avaliação em 2024, seguido por treino em 2022--2024 e avaliação de
+janeiro a outubro de 2025. Uma análise suplementar reutilizou a janela de
+novembro de 2025 a outubro de 2026 com treino até outubro de 2025, mantendo o
+modelo de interesse e os baselines sem seleção por essa janela. Como a análise
+foi realizada depois da avaliação do Dominó, ela é pós-hoc e não constitui
+teste independente.
+
+\subsection{Métricas e reprodutibilidade}
+\label{sec:metricas-reprodutibilidade}
+
+A avaliação reúne as evidências de cada tarefa: testes estatísticos e FDR nas
+análises de identificação, quando aplicáveis, e métricas preditivas nas tarefas
+de classificação do Dominó e da volatilidade.
+
+Nas classificações são apresentados F1, precisão, revocação, MCC e
+\textit{average precision} (AP), denominada PR-AUC nos artefatos. A prevalência
+do recorte funciona como referência da curva precisão--revocação. Matrizes de
+confusão e contagens de falsos positivos impedem que alta revocação seja
+interpretada isoladamente como bom desempenho.
+
+O fluxo foi implementado em Python, com dependências fixadas e etapas
+executáveis em contêiner. O banco bruto permanece preservado. As saídas
+derivadas registram parâmetros e procedência, e os gráficos do Dominó são
+gerados a partir das previsões salvas, sem novo treinamento ou alteração do
+limiar.
+
+\section{Resultados}
+
+\subsection{Pré-processamento e relações temporais}
+
+Das 2.407.452 identidades consolidadas, 86.338 foram excluídas por mapeamento
+insuficiente e 465.528 pelo corte analítico; 1.855.586 permaneceram na saída em
+R\$/kg. O recorte de Granger utilizou 175.160 cotações, produziu 63.163 pontos
+diários observados e 8.545 preenchidos. Nenhuma conversão inferida participou
+desse recorte.
+
+Dos 252 pares candidatos, 134 atenderam aos critérios de cobertura e
+estacionariedade, produzindo 268 direções testadas. Oitenta seriam
+significativas sem ajuste e 62 permaneceram significativas após FDR. Elas
+correspondem a 50 pares: 38 unidirecionais e 12 bidirecionais. Tomate, batata e
+morango concentraram 14, 13 e 11 direções, respectivamente.
+
+Significância não implicou ganho estável fora da amostra. Nas duas validações,
+11 e 30 relações passaram pelo FDR; somente uma relação satisfez conjuntamente
+os diagnósticos e a melhora de RMSE e MAE na primeira, e nenhuma na segunda.
+Alternativas condicionais, robustas e semanais mudaram a rede, mas não
+produziram ganho preditivo consistente nos dois períodos. Por isso, o método
+bivariado diário foi mantido.
+
+\begin{table*}[t]
+    \caption{Síntese dos resultados dos três efeitos. Resultados preditivos e
+    testes de identificação são apresentados separadamente.}
+    \label{tab:sintese-resultados}
+    \centering
+    \footnotesize
+    \begin{tabular}{p{3.1cm}p{3.1cm}p{5.0cm}p{5.0cm}}
+        \toprule
+        \textbf{Análise} & \textbf{Amostra} & \textbf{Evidência principal} & \textbf{Limite de interpretação} \\
+        \midrule
+        Relações de Granger & 268 direções & 62 direções significativas após FDR. & Precedência temporal não comprova causalidade econômica. \\
+        Dominó: identificação & 4.815 eventos & 1.881 respostas posteriores (39,1\%). & Eventos compartilham choques e alguns negativos possuem cobertura parcial. \\
+        Dominó: teste final & 928 eventos & F1 0,5912; AP 0,5808; MCC 0,1958. & 399 falsos positivos para 321 verdadeiros positivos. \\
+        Foguete e Pena: séries & 75 séries & 5 foguete, 62 simétricas, 8 insuficientes e nenhuma contrária. & Evidência concentrada em poucas séries e sem tarefa preditiva concluída. \\
+        Foguete e Pena: transmissão & 248 testes & Nenhum resultado significativo após FDR. & Direções descritivas não sobrevivem ao controle de múltiplos testes. \\
+        Volatilidade: validações & 7.402 e 9.561 amostras & Regressão logística com PR-AUC 0,2429 e 0,2544. & Precisões de 0,1989 e 0,1803; muitos falsos alertas. \\
+        \bottomrule
+    \end{tabular}
+\end{table*}
+
+\subsection{Propagação e previsão do Efeito Dominó}
+
+Nas 62 relações selecionadas foram encontrados 6.149 choques. Desses, 4.815
+produziram eventos classificáveis: 1.881 positivos e 2.934 negativos. Outros
+841 eram movimentos simultâneos, 470 não possuíam base observada no destino e
+23 não tinham cobertura posterior. A taxa positiva permaneceu próxima de 39\%
+no treino final e no teste.
+
+A regressão logística selecionada obteve, nas duas validações, F1 de 0,6396 e
+0,5835, AP de 0,5282 e 0,5106 e MCC de 0,3092 e 0,1627. A variação mostra que a
+média não representa desempenho uniforme. No teste final com 928 eventos, F1
+foi 0,5912, AP 0,5808 e MCC 0,1958, como mostra a
+Figura~\ref{fig:domino-temporal}.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=.83\textwidth]{figuras/domino/metricas_temporais.pdf}
+    \caption{Desempenho temporal da configuração selecionada para o Efeito
+    Dominó. As duas validações orientaram a seleção; o teste apenas avaliou a
+    configuração congelada.}
+    \Description{Três gráficos de barras com F1, average precision e MCC nas
+    validações de 2024, janeiro a outubro de 2025 e no teste de novembro de 2025
+    a outubro de 2026.}
+    \label{fig:domino-temporal}
+\end{figure*}
+
+O modelo emitiu 720 alertas: 321 verdadeiros positivos e 399 falsos positivos.
+A revocação de 0,8770 conviveu com precisão de 0,4458 e acerto de apenas 29,0\%
+dos negativos. Prever sempre positivo obteria F1 de 0,5657; portanto, o ganho
+de F1 foi 0,0255. A AP superou a prevalência do teste, 0,3944, indicando
+informação nas probabilidades, mas não eliminando a baixa precisão no limiar
+congelado.
+
+A Figura~\ref{fig:domino-diagnosticos} apresenta conjuntamente a matriz de
+confusão e a curva precisão--revocação. Essa composição substitui duas figuras
+isoladas e preserva os elementos necessários para interpretar os falsos
+alertas.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=.48\textwidth]{figuras/domino/matriz_confusao.pdf}
+    \hfill
+    \includegraphics[width=.48\textwidth]{figuras/domino/precisao_revocacao.pdf}
+    \caption{Diagnóstico do teste final do Efeito Dominó. À esquerda, matriz
+    de confusão no limiar 0,25; à direita, curva precisão--revocação, prevalência
+    e ponto de operação congelado.}
+    \Description{A matriz mostra 163 verdadeiros negativos, 399 falsos
+    positivos, 45 falsos negativos e 321 verdadeiros positivos. A curva de
+    precisão e revocação tem average precision 0,5808, acima da prevalência de
+    39,4 por cento, com ponto de operação de alta revocação e baixa precisão.}
+    \label{fig:domino-diagnosticos}
+\end{figure*}
+
+Uma sensibilidade que exigiu cinco observações futuras para os negativos
+reduziu o teste a 688 eventos e elevou o F1 a 0,6978 e a AP a 0,7047, mas o MCC
+permaneceu 0,1933. Como a prevalência e a amostra mudaram, o aumento não indica
+melhoria do modelo. Ao dar peso total igual a cada grupo de choque, o F1 caiu
+para 0,5646, preservando a conclusão de desempenho limitado.
+
+\subsection{Assimetria de Foguete e Pena}
+
+Foram avaliadas 75 séries: cinco foram classificadas como Foguete e Pena, 62
+como simétricas, nenhuma como contrária e oito como insuficientes. Pimentão
+verde em Recife e batata em Londrina apresentaram as três assinaturas
+significativas. Batata em Cascavel e tomate em Foz do Iguaçu apresentaram
+frequência e duração na direção esperada; cenoura em Recife apresentou
+evidência de magnitude. Em todas as séries confirmadas, a magnitude da alta
+superou a da baixa e as baixas foram mais frequentes.
+
+\begin{table}[t]
+    \caption{Séries classificadas como Foguete e Pena. As três últimas colunas
+    apresentam os valores $p$ das assinaturas; n.s. indica resultado não
+    significativo.}
+    \label{tab:foguete-series}
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular}{p{2.45cm}rrrr}
+        \toprule
+        \textbf{Produto e mercado} & $n$ & \textbf{Mag.} & \textbf{Freq.} & \textbf{Dur.} \\
+        \midrule
+        Pimentão verde, Recife & 506 & $4{,}4\times10^{-7}$ & 0,00015 & $4{,}2\times10^{-5}$ \\
+        Batata, Londrina & 317 & 0,0125 & 0,0133 & 0,0017 \\
+        Batata, Cascavel & 509 & n.s. & 0,0414 & 0,0034 \\
+        Tomate, Foz do Iguaçu & 315 & n.s. & 0,0241 & 0,0025 \\
+        Cenoura, Recife & 142 & 0,0231 & n.s. & n.s. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Na análise entre mercados, as 62 relações de Granger foram avaliadas em quatro
+horizontes, totalizando 248 testes. Os menores valores $p$ brutos ocorreram em
+tomate de Londrina para Cascavel em um dia ($p=0{,}006$) e cebola de Recife
+para Curitiba em cinco dias ($p=0{,}007$). Depois da correção, ambos alcançaram
+$q\approx0{,}49$. Nenhuma relação permaneceu significativa com $q<0{,}05$.
+
+Portanto, há evidência de assimetria dentro de um conjunto restrito de séries,
+mas não evidência robusta de transmissão assimétrica entre CEASAs. O resultado
+negativo é parte da resposta à pergunta de pesquisa e não deve ser substituído
+por exemplos selecionados apenas pelo valor $p$ bruto.
+
+\subsection{Previsão de alta volatilidade}
+
+A primeira validação reuniu 7.402 amostras de 40 séries, com prevalência de
+14,6\%; a segunda reuniu 9.561 amostras de 65 séries, com prevalência de 11,9\%.
+A regressão logística alcançou os maiores F1 e AP entre os modelos comparados:
+F1 de 0,2923 e 0,2725 e AP de 0,2429 e 0,2544. A AP superou a prevalência em
+0,0966 e 0,1352. O Random Forest obteve MCC ligeiramente maior na segunda
+validação, 0,1484 contra 0,1443, sem superar conjuntamente as demais métricas.
+
+\begin{table}[t]
+    \caption{Desempenho da previsão de volatilidade e dos baselines. A janela
+    suplementar reutiliza o período final e não é teste independente.}
+    \label{tab:volatilidade-metricas}
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3.2pt}
+    \begin{tabular}{llrrr}
+        \toprule
+        \textbf{Recorte} & \textbf{Modelo} & \textbf{AP} & \textbf{F1} & \textbf{MCC} \\
+        \midrule
+        Val. 1 & Prevalência & 0,1463 & 0,0000 & 0,0000 \\
+        Val. 1 & Persistência & 0,1764 & 0,1251 & 0,1637 \\
+        Val. 1 & Logística & 0,2429 & 0,2923 & 0,1228 \\
+        \addlinespace
+        Val. 2 & Prevalência & 0,1191 & 0,0000 & 0,0000 \\
+        Val. 2 & Persistência & 0,1298 & 0,0577 & 0,0954 \\
+        Val. 2 & Logística & 0,2544 & 0,2725 & 0,1443 \\
+        \addlinespace
+        Supl. & Prevalência & 0,1213 & 0,0000 & 0,0000 \\
+        Supl. & Persistência & 0,1382 & 0,0803 & 0,1213 \\
+        Supl. & Logística & 0,1947 & 0,2413 & 0,0875 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+As precisões da regressão logística foram 0,1989 e 0,1803, com revocações de
+0,5512 e 0,5575. Assim, o sinal preditivo veio acompanhado de muitos falsos
+positivos. Na análise suplementar da janela reutilizada, a AP foi 0,1947 para
+prevalência de 0,1213, a precisão foi 0,1490 e a revocação 0,6333. Houve 537
+verdadeiros positivos e 3.066 falsos positivos; o MCC de 0,0875 ficou abaixo
+do baseline de persistência, 0,1213. Esse recorte é secundário e não confirma o
+desempenho em um novo teste independente.
+
+\section{Discussão}
+
+Os três efeitos apresentam níveis diferentes de evidência, sintetizados na
+Tabela~\ref{tab:sintese-resultados}. No Dominó, existem relações de precedência
+temporal e um sinal preditivo acima da prevalência, mas o ponto de operação
+produz mais falsos que verdadeiros alertas. No Foguete e Pena, a assimetria
+aparece dentro de poucas séries, mas não se sustenta na transmissão entre
+mercados depois da correção por múltiplos testes. Na volatilidade, as duas
+validações superam os baselines de prevalência em AP, porém com precisão baixa.
+
+Essas diferenças não justificam remover um efeito do artigo. Elas mostram que
+a dinâmica dos preços não pode ser resumida por uma única propriedade. A
+propagação é uma relação direcionada entre mercados; a assimetria caracteriza
+a forma dos ajustes; e a volatilidade mede a intensidade das oscilações. O
+protocolo comum permite compará-las sem exigir que todas produzam a mesma
+métrica ou a mesma conclusão.
+
+Os resultados também distinguem interesse científico de uso operacional. A
+alta revocação do Dominó pode ser útil para explorar eventos, mas a precisão de
+44,6\% não sustenta alertas confiáveis. Na volatilidade, precisões inferiores a
+20\% implicam carga ainda maior de inspeção. Esse diagnóstico é mais
+informativo do que apresentar apenas F1 ou AP.
+
+Há limitações de dados. A cesta é fixa e retrospectiva; outros produtos também
+possuem cobertura. Os mercados foram selecionados pela extensão do histórico,
+não por representatividade. Preenchimento de lacunas, ausência de calendário
+de feriados e descarte heurístico de valores suspeitos podem alterar retornos
+e eventos. O uso de preços internos às CEASAs, sem clima, transporte, produção
+ou câmbio, impede atribuir mecanismos econômicos às relações encontradas.
+
+Há também limitações estatísticas. Eventos que compartilham o mesmo choque não
+são independentes; a ponderação por grupo é apenas uma sensibilidade. Redes de
+Granger variam entre períodos e a significância bivariada pode refletir fatores
+comuns. A análise suplementar de volatilidade reutiliza uma janela já observada
+e não pode orientar novas escolhas. Novas decisões devem ser avaliadas em outro
+período ainda não utilizado.
+
+Por fim, a proposta integrada ainda possui uma lacuna: a predição de Foguete e
+Pena não foi concluída. Um experimento futuro deve definir o alvo antes de
+consultar novos dados, separar retornos positivos e negativos da origem,
+comparar versões simétrica e assimétrica e avaliar ganho fora da amostra. Sem
+essa etapa, a formulação correta é que o estudo identifica os três fenômenos e
+avalia predição para propagação e volatilidade.
+
+\section{Ameaças à Validade}
+
+\subsection{Validade de construção}
+
+Os três fenômenos dependem de definições operacionais. No Dominó, uma alta
+forte combina um piso de 5\% com o percentil 90 e a resposta deve ocorrer em
+cinco datas de segunda a sexta. Essa regra torna o evento mensurável, mas não é
+a única definição econômica possível de propagação. Horizontes maiores,
+limites absolutos diferentes ou respostas calculadas sobre outra referência
+podem alterar a quantidade de positivos. A sensibilidade à cobertura dos
+negativos mostra esse efeito: exigir cinco observações futuras muda a amostra e
+a prevalência, embora não melhore o MCC.
+
+No Foguete e Pena, magnitude, frequência e duração representam dimensões
+diferentes da assimetria. A classificação adotada aceita uma assinatura
+significativa quando as três apontam na direção esperada, ou duas assinaturas
+significativas. Esse critério evita depender de um único teste, mas combina
+evidências com hipóteses nulas distintas. A retirada dos retornos iguais a zero
+e a winsorização permitem analisar mudanças efetivas, porém também delimitam o
+fenômeno: persistência do preço deixa de ser tratada como parte da duração. Na
+volatilidade, o percentil 90 da magnitude dos cinco retornos futuros define um
+evento relativo ao histórico de cada série; logo, ``alta'' não representa a
+mesma variação absoluta em todos os produtos.
+
+\subsection{Validade interna}
+
+O principal risco interno é usar informação futura na formação das amostras ou
+na escolha do modelo. Para reduzi-lo, as divisões temporais refazem conversões
+inferidas, referências de valores suspeitos, relações de Granger, limites de
+eventos e transformações dos atributos somente com o treino. A purga retira
+eventos cuja janela de resposta atravessa uma fronteira. O teste do Dominó é
+lido apenas depois do congelamento do classificador, dos hiperparâmetros e do
+limiar.
+
+Essas proteções não resolvem todas as fontes de viés. A cesta de produtos e os
+mercados foram definidos durante a exploração da base, antes da formulação
+final do artigo, e a cobertura não explica sozinha a escolha dos 12 produtos.
+Além disso, as relações de Granger selecionam os pares que chegam ao Dominó;
+portanto, o teste final avalia eventos dentro de uma rede previamente
+significativa e não demonstra o mesmo desempenho em pares de controle. A
+janela suplementar da volatilidade foi observada depois do teste do Dominó e
+não pode ser usada para escolher novos atributos, modelos ou limiares.
+
+\subsection{Validade externa}
+
+Os resultados se restringem a sete mercados com histórico extenso, 12
+produtos e ao período de 2022 a 2026. Os mercados não constituem uma amostra
+probabilística das CEASAs brasileiras, e a cesta não representa todo o setor
+hortigranjeiro. Diferenças regionais de calendário, frequência de publicação,
+classificação comercial e embalagem podem impedir a transferência direta das
+regras para outro entreposto. O banco também não contém variáveis de clima,
+produção, transporte, estoques, câmbio ou demanda. Assim, uma associação entre
+preços pode refletir um choque externo comum em vez de transmissão direta.
+
+A base possui registros de coleta própria e de complemento PROHORT. Embora a
+proveniência seja preservada, mudanças futuras de fonte ou de política de
+publicação podem alterar cobertura e distribuição. A replicação em outro
+período deve reaprender os limites no novo treino, sem transportar
+automaticamente percentis, rede de Granger ou limiar de classificação.
+
+\subsection{Validade estatística}
+
+A correção FDR controla a multiplicidade dos testes de Granger e do estudo de
+eventos, mas as hipóteses não são totalmente independentes: relações
+compartilham produtos, mercados e datas. Na modelagem do Dominó, vários
+destinos podem nascer do mesmo choque de origem. A divisão temporal mantém o
+grupo de um único lado da fronteira, e a ponderação por grupo reduz sua
+influência, porém não fornece intervalos de confiança nem elimina toda
+dependência serial.
+
+F1, AP e MCC respondem a aspectos diferentes e variam com a prevalência. Por
+isso, diferenças entre recortes não são interpretadas automaticamente como
+melhora. A comparação inclui baselines e contagens da matriz de confusão, mas
+não estima a incerteza das métricas por \textit{bootstrap}. Os resultados
+negativos também exigem cautela: ausência de significância após FDR não prova
+ausência do fenômeno; indica apenas que o desenho e a amostra atuais não
+forneceram evidência suficiente no nível adotado.
+
+\section{Conclusão}
+
+Foi construído um protocolo comum para investigar propagação, assimetria e
+volatilidade em cotações de 12 produtos e sete CEASAs. Das 268 direções de
+Granger, 62 permaneceram significativas após FDR. O modelo do Efeito Dominó
+apresentou sinal preditivo no teste final, mas baixa precisão e MCC. O Efeito
+Foguete e Pena foi identificado em cinco séries, sem evidência robusta de
+transmissão entre mercados. A alta volatilidade mostrou previsibilidade acima
+da prevalência nas validações, também com muitos falsos positivos.
+
+Em conjunto, os resultados sustentam a existência de padrões temporais
+distintos, mas não um sistema confiável de alertas. A principal conclusão é
+que evidência estatística, ganho preditivo e utilidade operacional são níveis
+diferentes de afirmação e devem permanecer separados. A conclusão sobre
+predição dos três efeitos depende ainda de uma avaliação temporal específica
+para Foguete e Pena.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs_acm}
+
+\end{document}
