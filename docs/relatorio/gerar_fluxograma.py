@@ -1,12 +1,14 @@
-"""Desenha o fluxo conceitual do Dominó em PDF, SVG e PNG.
+"""Desenha o fluxo geral dos efeitos e da avaliação preditiva em PDF, SVG e PNG.
 
 Executar na raiz, no ambiente do projeto:
     docker compose run --rm workspace python docs/relatorio/gerar_fluxograma.py
 
-Figura original. Referência visual para a organização em painéis e a separação
-do desenvolvimento e da avaliação: Moon et al., Nature Medicine (2023), fig. 1,
-https://doi.org/10.1038/s41591-023-02482-6. Os passos e períodos abaixo descrevem
-exclusivamente o protocolo deste projeto; não reproduzem o método do artigo.
+Figura original. A organização em painéis teve como referência visual Moon
+et al., Nature Medicine (2023), https://doi.org/10.1038/s41591-023-02482-6.
+A separação cronológica inspira-se nos esquemas das figuras 1 e 3 de Cerqueira,
+Torgo e Mozetic, Machine Learning (2020), https://doi.org/10.1007/s10994-020-05910-7.
+O desenho resume a lógica comum às análises preditivas do projeto, sem impor
+datas, seleção de modelos, limiares ou teste final idênticos entre os efeitos.
 """
 
 from pathlib import Path
@@ -59,60 +61,68 @@ def painel(ax, x, y, w, h, letra, titulo, cor, fundo):
 def main():
     plt.rcParams.update({"font.family": "DejaVu Sans", "pdf.fonttype": 42,
                          "svg.fonttype": "none"})
-    fig, ax = plt.subplots(figsize=(7.5, 6.8))
+    fig, ax = plt.subplots(figsize=(7.5, 9.5))
     fig.subplots_adjust(left=.015, right=.985, top=.985, bottom=.015)
-    ax.set(xlim=(-1, 101), ylim=(-1, 101))
+    ax.set(xlim=(-1, 101), ylim=(-1, 153))
     ax.axis("off")
 
-    ax.text(50, 98, "Cotações das CEASAs", ha="center", va="center",
+    ax.text(50, 150, "Cotações das CEASAs", ha="center", va="center",
             fontsize=12, weight="bold", color=TEXTO)
-    ax.text(50, 94.2, "Dados originais preservados", ha="center", va="center",
+    ax.text(50, 146, "Dados originais preservados", ha="center", va="center",
             fontsize=9.3, color=MUTED)
-    seta(ax, (50, 92), (50, 88.6))
+    seta(ax, (50, 144), (50, 142.3))
 
-    painel(ax, 0, 65, 100, 23, "a", "Preparação refeita em cada contexto temporal", AZUL, "#edf3f7")
-    passos = [
-        ("Pré-\nprocessamento", "Seleção e\nconsolidação"),
-        ("Séries\ntemporais", "Mediana diária e\nretornos"),
-        ("Granger", "Relações entre\nmercados"),
-        ("Efeito\nDominó", "Choques e\nrespostas"),
-        ("Base\nsupervisionada", "Atributos e\nrótulos"),
-    ]
-    for i, (titulo, detalhe) in enumerate(passos):
-        x = 2 + i*19.5
-        caixa(ax, x, 68, 17.8, 12, titulo, detalhe, tamanho=9.1)
-        if i < 4:
-            seta(ax, (x + 17.8, 74), (x + 19.5, 74), AZUL)
-    ax.text(50, 61.6, "Referências e relações aprendidas somente no treino de cada contexto",
-            ha="center", va="center", fontsize=9, color=MUTED)
+    painel(ax, 0, 64, 100, 78, "a", "Preparação e análise dos efeitos", AZUL, "#edf3f7")
+    caixa(ax, 33, 123, 34, 11, "Pré-processamento",
+          "Seleção, consolidação e conversões", tamanho=10)
+    caixa(ax, 33, 108, 34, 11, "Séries temporais",
+          "Mediana diária e retornos", tamanho=10)
+    seta(ax, (50, 123), (50, 119), AZUL)
 
-    painel(ax, 0, 1, 55, 56, "b", "Desenvolvimento", VERDE, "#edf5f2")
-    ax.text(3, 48, "Duas validações com janelas crescentes", fontsize=8.8, color=MUTED)
-    for y, divisao, treino, validacao in [
-        (34, "Divisão 1", "2022–2023", "2024"),
-        (17, "Divisão 2", "2022–2024", "jan.–out. 2025"),
+    # As séries são comuns, mas somente as análises entre mercados dependem
+    # das relações significativas de Granger. Cada ramo explicita esse uso.
+    seta(ax, (50, 108), (50, 104), AZUL)
+    ax.add_patch(FancyBboxPatch(
+        (2, 83), 96, 21, boxstyle="round,pad=0,rounding_size=.8",
+        facecolor="white", edgecolor=AZUL, linewidth=.7, zorder=0))
+    for x, titulo, detalhe in [
+        (4, "Dominó", "Granger → choques\ne respostas"),
+        (36, "Foguete e Pena", "Individual: séries\nTransmissão: Granger"),
+        (68, "Volatilidade", "Séries temporais\nOscilações futuras"),
     ]:
-        ax.text(3, y + 11.5, divisao, fontsize=8.8, color=VERDE, weight="bold")
-        caixa(ax, 3, y, 20, 9.5, "Treino", treino, VERDE)
-        caixa(ax, 29, y, 22, 9.5, "Validação", validacao, VERDE)
-        seta(ax, (23, y + 4.75), (29, y + 4.75), VERDE)
-    caixa(ax, 5, 3.5, 45, 9, "Seleção do modelo e do limiar", cor=VERDE, tamanho=9.4)
-    # As duas validações alimentam a escolha. O traçado não retorna ao treino.
-    ax.plot([51, 53, 53, 50], [38.75, 38.75, 10.5, 10.5], color=VERDE, linewidth=.9)
-    ax.plot([51, 53], [21.75, 21.75], color=VERDE, linewidth=.9)
-    seta(ax, (52, 10.5), (50, 10.5), VERDE)
+        caixa(ax, x, 91, 28, 11.5, titulo, detalhe, tamanho=9.3)
+    ax.text(50, 87, "Caracterização e identificação dos efeitos",
+            ha="center", va="center", fontsize=10, weight="bold", color=AZUL)
 
-    painel(ax, 65, 1, 35, 56, "c", "Avaliação final", LARANJA, "#faf1e9")
-    caixa(ax, 68, 40, 29, 9.5, "Novo contexto", "Mesma preparação", LARANJA)
-    caixa(ax, 68, 24, 29, 11, "Ajuste final", "Treino: 2022–\nout. 2025", LARANJA)
-    caixa(ax, 68, 6, 29, 12, "Teste final", "nov. 2025–out. 2026\nMétricas e erros", LARANJA)
-    seta(ax, (82.5, 40), (82.5, 35), LARANJA)
-    seta(ax, (82.5, 24), (82.5, 18), LARANJA)
-    # Apenas a escolha congelada segue do desenvolvimento ao ajuste final.
-    ax.plot([50, 60, 60], [5.5, 5.5, 29.5], color=MUTED, linewidth=1)
-    seta(ax, (60, 29.5), (68, 29.5))
-    ax.text(60, 33, "Modelo e\nlimiar fixos", ha="center", va="bottom",
-            fontsize=8, color=MUTED, linespacing=1.25)
+    # A sequência abaixo resume as análises preditivas. As rotinas apenas
+    # descritivas e os agrupamentos não exigem esse treinamento supervisionado.
+    caixa(ax, 17, 66, 66, 14, "Preparação dos dados para treinamento",
+          "Informações históricas e resultado observado", tamanho=10)
+    seta(ax, (50, 83), (50, 80), AZUL)
+    seta(ax, (50, 66), (50, 58), VERDE)
+
+    painel(ax, 0, 32, 100, 26, "b", "Treinamento e validação temporal", VERDE, "#edf5f2")
+    caixa(ax, 6, 38, 38, 13, "Treinamento",
+          "1ª divisão: 2022–2023\n2ª divisão: 2022–2024", VERDE, tamanho=10)
+    caixa(ax, 56, 38, 38, 13, "Validação temporal",
+          "1ª divisão: jan.–dez. 2024\n2ª divisão: jan.–out. 2025", VERDE, tamanho=10)
+    seta(ax, (44, 44.5), (56, 44.5), VERDE)
+    ax.text(50, 34.5, "Recortes do Dominó e da volatilidade; demais análises seguem seus protocolos",
+            ha="center", va="center", fontsize=8.1, color=MUTED)
+    seta(ax, (50, 32), (50, 27), LARANJA)
+
+    painel(ax, 0, 0, 100, 27, "c", "Avaliação dos resultados", LARANJA, "#faf1e9")
+    for x, titulo, detalhe in [
+        (4, "Comparar previsões", "Valores previstos\ne observados"),
+        (36, "Medir desempenho", "Métricas e modelos\nde referência"),
+        (68, "Analisar resultados", "Limitações e diferenças\nentre os efeitos"),
+    ]:
+        caixa(ax, x, 7, 28, 12, titulo, detalhe, LARANJA, tamanho=9.1)
+        if x < 68:
+            seta(ax, (x + 28, 13), (x + 32, 13), LARANJA)
+    ax.text(50, 3, "Avaliar em dados posteriores, sem usar o futuro para prever o passado\n"
+            "Dominó: treino final em 2022–out. 2025; teste em nov. 2025–out. 2026",
+            ha="center", va="center", fontsize=8.1, color=MUTED, linespacing=1.25)
 
     DESTINO.mkdir(parents=True, exist_ok=True)
     fig.savefig(DESTINO / "fluxo_metodologico.pdf", bbox_inches="tight",

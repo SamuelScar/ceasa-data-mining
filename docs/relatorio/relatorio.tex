@@ -83,47 +83,27 @@
 \section*{Resumo}
 \addcontentsline{toc}{section}{Resumo}
 
-Este trabalho investiga a dinâmica de preços de produtos agrícolas
-comercializados em diferentes Centrais de Abastecimento (CEASAs). A etapa atual
-concentra-se no Efeito Dominó, entendido como a possibilidade de movimentos de
-preço observados em um entreposto contribuírem para antecipar movimentos
-posteriores em outro. Os dados foram coletados por um \textit{crawler} e
-organizados em um banco SQLite com mais de dois milhões de cotações. O fluxo
-executado até o momento compreende a preservação do banco bruto, o
-pré-processamento das cotações, a construção de séries temporais comparáveis,
-o teste de causalidade de Granger e a caracterização do Efeito Dominó. Na
-reprodução final de 1º de dezembro de 2026, foram utilizados 2.415.612 registros
-brutos. Uma verificação posterior do corte analítico manteve 1.855.586 cotações
-aptas em R\$/kg, sem alterar as séries nem os resultados de Granger da
-reprodução final. O recorte temporal carregou 175.160 cotações e
-produziu 252 pares candidatos entre mercados. Dos 134 pares elegíveis, todos
-atenderam aos critérios de estacionariedade; foram testadas 268 direções e 62
-apresentaram significância após a correção de Benjamini--Hochberg. Esses
-resultados representam evidência de precedência temporal e capacidade
-preditiva no sentido de Granger, não uma demonstração isolada de causalidade
-econômica direta. Nas 62 relações significativas foram encontrados 6.149
-choques na origem; 4.815 puderam ser classificados e 1.881 apresentaram
-resposta no destino dentro da janela de cinco datas de segunda a sexta. O
-pipeline de desenvolvimento foi executado em duas validações temporais e
-selecionou uma regressão logística, com F1 médio de 0,6115, sem consultar o
-teste final. No teste de novembro de 2025 a outubro de 2026, foram avaliados
-928 eventos: F1 de 0,5912, PR-AUC de 0,5808 e MCC de 0,1958. A revocação de
-87,7\% veio acompanhada de precisão de 44,6\%, com 399 falsos positivos para
-321 verdadeiros positivos. O resultado revela sinal preditivo, mas desempenho
-limitado para emitir alertas confiáveis de propagação. Para a terceira
-pergunta, a regressão logística obteve PR-AUC de
-0,243 e 0,254 e F1 de 0,292 e 0,273 nas duas validações, respectivamente,
-superando o baseline de prevalência em PR-AUC, mas com precisão de apenas 0,199
-e 0,180. Em uma análise suplementar na janela final já usada pelo Efeito
-Dominó, obteve PR-AUC de 0,195, F1 de 0,241, precisão de 0,149 e revocação de
-0,633. Embora o PR-AUC supere os baselines, a precisão baixa indica muitos
-falsos positivos; por ser uma reutilização pós-hoc da janela final, esse
-resultado não é uma avaliação independente. Também foram avaliados o limite de lags, o
-preenchimento das séries, diagnósticos residuais, ganho preditivo fora da
-amostra, Granger condicional e estabilidade em janelas expansivas. Essas
-extensões aumentaram a rastreabilidade, mas nenhuma produziu relações
-simultaneamente estáveis e robustas nas duas validações; por isso, ainda não
-substituem o Granger bivariado usado pelo Efeito Dominó.
+Este trabalho investiga a dinâmica de preços agrícolas nas Centrais de
+Abastecimento, com foco na identificação e previsão da propagação de aumentos
+entre entrepostos, denominada Efeito Dominó. A partir de um banco bruto com
+2.415.612 cotações, foram realizados pré-processamento, construção de séries
+temporais e testes de Granger em um recorte de 12 produtos e sete mercados.
+A conferência da política de saída manteve 1.855.586 cotações utilizáveis em
+R\$/kg, sem alterar as séries e os resultados de Granger do contexto comparado.
+Das 268 direções testadas, 62 permaneceram significativas após correção de
+múltiplos testes. Nas relações selecionadas, 1.881 dos 4.815 eventos
+classificáveis apresentaram resposta posterior. Duas validações temporais
+selecionaram uma regressão logística com F1 médio de 0,6115. No teste reservado
+de novembro de 2025 a outubro de 2026, com 928 eventos, o modelo obteve F1 de
+0,5912, precisão média (AP) de 0,5808 e MCC de 0,1958. A precisão de 44,6\%, com 399 falsos
+positivos para 321 verdadeiros positivos, indica desempenho limitado para
+alertas confiáveis. Uma análise complementar de alta volatilidade também
+apresentou sinal preditivo nas validações, mas baixa precisão; sua avaliação
+suplementar reutilizou a janela final e não constitui teste independente.
+Os experimentos de robustez não sustentaram substituir o método diário
+bivariado adotado. Os resultados representam evidências preditivas restritas
+ao recorte e às escolhas metodológicas, não uma comprovação de causalidade
+econômica direta.
 
 \noindent\textbf{Palavras-chave:} CEASA; mineração de dados; séries temporais;
 pré-processamento; preços agrícolas; Efeito Dominó.
@@ -156,17 +136,12 @@ mesma cotação e valores potencialmente suspeitos. Comparar diretamente os
 preços originais poderia confundir uma mudança de embalagem com uma variação
 econômica real.
 
-Diante disso, foi construído um fluxo rastreável que parte do banco produzido
-pelo \textit{crawler}, gera uma base pré-processada, organiza séries temporais,
-aplica o teste de Granger, caracteriza ocorrências de Efeito Dominó e constrói
-uma base supervisionada. O banco bruto não é modificado e cada etapa gera uma
-saída derivada auditável. O pipeline de desenvolvimento já recalculou toda a
-cadeia nas duas validações temporais e selecionou uma configuração preditiva.
-A configuração teve uma avaliação final em 26 de novembro de 2026 e foi
-reproduzida em 1º de dezembro com um banco bruto atualizado, mantendo o código
-e o protocolo definidos. A reprodução confirmou as métricas anteriores e é a
-fonte dos artefatos finais analisados aqui; não constitui um novo teste
-independente. O período protegido não foi usado para escolher novos parâmetros.
+Foi construído um fluxo rastreável que parte do banco do coletor, prepara
+séries comparáveis, identifica relações temporais e caracteriza eventos antes
+de ajustar classificadores. O desenho separa as validações usadas para seleção
+do período reservado à avaliação final. A reprodução de 1º de dezembro de
+2026 utiliza o protocolo congelado; seu histórico está no
+Apêndice~\ref{ap:implementacao} e não representa um novo teste independente.
 
 O uso do termo Efeito Dominó neste projeto é uma analogia à propagação
 sequencial descrita em outras áreas. Na segurança de processos, por exemplo,
@@ -204,35 +179,23 @@ identificada como não independente.
 
 \subsubsection{Objetivo geral}
 
-Preparar e analisar as cotações históricas das CEASAs para investigar a
-existência de influência temporal entre entrepostos no sentido de Granger,
-preservando a rastreabilidade das transformações e evitando conversões sem
-evidência suficiente.
+Investigar a dinâmica temporal dos preços de produtos agrícolas comercializados
+nas CEASAs, considerando as relações entre entrepostos, a propagação de
+movimentos de preços, a assimetria entre altas e baixas e o potencial de
+previsão de aumentos e de períodos de elevada volatilidade.
 
 \subsubsection{Objetivos específicos}
 
 \begin{itemize}
-    \item consolidar versões associadas à mesma cotação lógica;
-    \item normalizar diferenças textuais sem misturar automaticamente produtos
-    ou variedades distintas;
-    \item interpretar unidades, embalagens, contagens e intervalos;
-    \item calcular preços por quilograma, unidade-base ou item quando possível;
-    \item identificar registros inadequados para a camada analítica;
-    \item sinalizar e preservar possíveis \textit{outliers}, mantendo-os fora
-    da camada analítica principal sem apagar os valores originais;
-    \item gerar um banco derivado reproduzível e validado;
-    \item construir séries diárias comparáveis por produto e entreposto;
-    \item verificar a estacionariedade das séries de retornos;
-    \item testar a precedência temporal entre pares de entrepostos por meio da
-    causalidade de Granger;
-    \item caracterizar ocorrências de Efeito Dominó nas relações significativas;
-    \item prever períodos de alta volatilidade por meio de validações temporais
-    e de uma análise suplementar explicitamente identificada como reutilização;
-    \item construir uma base supervisionada sem atributos posteriores ao choque;
-    \item comparar classificadores por validação temporal com janelas crescentes
-    e reservar o período final para a avaliação oficial única do Efeito Dominó,
-    identificando separadamente qualquer análise posterior que reutilize essa
-    janela.
+    \item Organizar uma base de cotações que permita comparar a evolução dos
+    preços de cada produto entre entrepostos.
+    \item Identificar relações de precedência temporal entre os preços de
+    diferentes entrepostos.
+    \item Caracterizar padrões associados ao Efeito Dominó, ao Efeito Foguete
+    e Pena e ao Agrupamento de Volatilidade.
+    \item Avaliar a capacidade dos modelos de prever a propagação de aumentos
+    de preços e períodos de alta volatilidade, comparando seu desempenho em
+    avaliações temporais e discutindo suas limitações.
 \end{itemize}
 
 % ==========================================
@@ -278,153 +241,57 @@ primeira pergunta desta pesquisa.
 
 \section{Métodos}
 
-\subsection{Caracterização da base de dados}
+\subsection{Base de dados e visão geral do estudo}
 
-A base de origem é o arquivo \texttt{data/cotacoes.sqlite}, produzido pelo
-processo de coleta das cotações. O banco relaciona cotações, produtos,
-apresentações, entrepostos, CEASAs, coletas e proveniências. A origem das
-observações também permite distinguir os registros coletados diretamente
-daqueles provenientes do complemento PROHORT.
+A base de origem foi produzida por um \textit{crawler} de cotações das
+Centrais de Abastecimento. O banco relaciona cotações, produtos,
+apresentações, entrepostos, CEASAs, coletas e proveniências e distingue
+registros coletados diretamente daqueles provenientes do complemento PROHORT.
+O estudo utiliza um retrato fixado para a reprodução de 1º de dezembro de
+2026; atualizações posteriores do coletor não são incorporadas automaticamente
+aos resultados aqui apresentados. As quantidades de registros em cada etapa
+são apresentadas na Seção~\ref{sec:resultados-base}.
 
-A reprodução final documentada partiu de um retrato com 2.415.612 cotações.
-Após a seleção das coletas mais recentes e a consolidação de versões, foram
-obtidas 2.407.452 identidades. Após 86.338 exclusões de mapeamento, foram
-preparadas 2.321.114 cotações. Na verificação posterior da política de saída,
-465.528 registros sem uso na análise foram retirados da tabela principal,
-restando 1.855.586 cotações aptas em R\$/kg. A
-Tabela~\ref{tab:diagnostico} distingue os totais anteriores ao corte da saída
-efetivamente mantida na conferência.
+A Figura~\ref{fig:fluxo-metodologico} apresenta a preparação comum das cotações
+e as ramificações dos efeitos estudados. O Dominó e a transmissão entre
+mercados do Foguete e Pena utilizam relações significativas de Granger.
+As análises individuais, o agrupamento das séries e a previsão de volatilidade
+utilizam as séries temporais do mesmo banco, sem exigir essas relações.
 
-\begin{table}[htbp]
-    \centering
-    \caption{Indicadores do pré-processamento e da conferência do corte analítico.}
-    \label{tab:diagnostico}
-    \small
-    \begin{tabular}{lr}
-        \toprule
-        \textbf{Indicador} & \textbf{Quantidade} \\
-        \midrule
-        Cotações no retrato do banco bruto & 2.415.612 \\
-        Linhas associadas às últimas coletas & 2.414.757 \\
-        Identidades consolidadas & 2.407.452 \\
-        Cotações excluídas por mapeamento insuficiente & 86.338 \\
-        Cotações preparadas antes do corte analítico & 2.321.114 \\
-        Cotações excluídas pelo corte analítico & 465.528 \\
-        Cotações mantidas na saída analítica em R\$/kg & 1.855.586 \\
-        Identidades com múltiplas versões antes do corte & 6.284 \\
-        Apresentações catalogadas & 1.951 \\
-        Conversões exatas mantidas & 1.850.056 \\
-        Conversões calculadas mantidas & 2.281 \\
-        Conversões inferidas mantidas & 3.249 \\
-        \textit{Outliers} preservados somente na auditoria & 624 \\
-        Regras de conversão inferida aplicadas & 13 \\
-        \bottomrule
-    \end{tabular}
+Nas análises preditivas, a preparação dos dados reúne as informações
+disponíveis na data de previsão e o resultado que se pretende prever, observado
+posteriormente. No Dominó, por exemplo, esse resultado é a ocorrência ou não
+de propagação. Ele serve como resposta para o treinamento e a avaliação, não
+como informação de entrada para prever o próprio evento.
 
-    \par\smallskip
-    \footnotesize
-    Fonte: resumos do contexto final da reprodução e da conferência do corte
-    analítico, sobre o mesmo retrato bruto e com referências aprendidas até
-    31/10/2025.
-\end{table}
-
-Os bancos que produziram as métricas dos classificadores foram preservados.
-A conferência repetiu somente o pré-processamento e Granger, em saídas
-separadas, e comprovou a preservação dos dados e resultados desse contexto.
-Não houve novo treinamento ou teste final nessa verificação. Como o crawler
-pode continuar acrescentando cotações, outra execução pode produzir números
-diferentes se utilizar um retrato bruto mais recente.
-
-% ==========================================
-% VISÃO GERAL DOS MÉTODOS
-% ==========================================
-
-\subsection{Visão geral do fluxo}
-
-A Figura~\ref{fig:fluxo-metodologico} apresenta a passagem das cotações
-originais à previsão de propagação. A preparação dos dados, a seleção das
-relações e a definição dos limites de alta são refeitas em cada contexto
-temporal, usando somente seu período de treino. As validações orientam a
-escolha do modelo; o período final avalia a configuração já escolhida.
+Os painéis de treinamento e avaliação sintetizam a lógica das análises
+preditivas: aprender com dados anteriores, prever datas posteriores e
+confrontar as previsões com os valores observados. A representação
+cronológica inspira-se em \textcite{cerqueira2020}. Os protocolos não são
+idênticos entre os efeitos: as datas indicadas para validação correspondem ao
+Dominó e à volatilidade, enquanto o teste final isolado é específico do
+Dominó. As análises descritivas e os agrupamentos não exigem essa sequência
+supervisionada. As divisões e os procedimentos de avaliação são detalhados
+nas Seções~\ref{sec:treinamento-domino} e \ref{sec:metodo-volatilidade}.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\linewidth]{figuras/domino/fluxo_metodologico.pdf}
-    \caption{Fluxo metodológico do Efeito Dominó. A cadeia de preparação (a)
-    é refeita em cada contexto. As duas validações (b) definem o modelo e o
-    limiar, mantidos fixos na avaliação final (c).}
+    \caption{Fluxo geral de preparação e análise dos efeitos (a), treinamento
+    e validação temporal das análises preditivas (b) e avaliação dos resultados
+    (c). As datas de validação referem-se ao Dominó e à previsão de volatilidade;
+    o período de teste final indicado é específico do Dominó.}
     \label{fig:fluxo-metodologico}
 \end{figure}
+\clearpage
 
-\subsection{Ambiente e reprodutibilidade}
+\subsection{Pré-processamento das cotações}
 
-O fluxo foi implementado em Python e executado em contêiner Docker, com
-dependências fixadas para manter o mesmo ambiente entre as etapas. O Docker
-Compose organiza a execução, e os procedimentos de preparação e uso estão
-descritos no guia operacional do projeto.
+O tratamento parte do banco bruto preservado e produz uma base derivada
+comparável em R\$/kg. As regras descritas abaixo distinguem validade dos dados
+e delimitação do recorte científico.
 
-As cotações originais são preservadas, e cada etapa produz dados derivados
-que podem ser conferidos antes de avançar à seguinte. As referências de
-tratamento e as transformações dos atributos são aprendidas somente no treino
-de cada divisão. O modelo e o limiar são escolhidos nas validações e mantidos
-fixos no teste final, permitindo reproduzir a análise sem usar o período de
-teste para ajustar as decisões metodológicas.
-
-Os resultados apresentados correspondem à reprodução realizada em 1º de
-dezembro de 2026 com o banco bruto atualizado. Foram mantidos os critérios
-metodológicos definidos anteriormente, e as métricas finais coincidiram com
-as da avaliação anterior. Essa repetição documenta a reprodução do resultado,
-não uma nova avaliação independente.
-
-\subsection{Política de retenção dos dados do crawler}
-
-O banco derivado não é uma cópia integral do banco do crawler. A seleção dos
-campos separa atributos da observação, informações necessárias para auditoria e
-estado operacional do coletor. As tabelas \texttt{backfill\_states} e
-\texttt{schema\_migrations} e campos como cursor, erro, caminho e hash do
-arquivo bruto e chaves internas de ocorrência permanecem somente no banco de
-origem. Eles descrevem o funcionamento da coleta, e não o preço, o produto, o
-mercado, a data ou a apresentação observada. Repeti-los na tabela analítica
-aumentaria a redundância e poderia confundi-los com variáveis econômicas.
-
-Por outro lado, são preservados o identificador e as datas da coleta, os
-identificadores e nomes das dimensões, os textos originais do produto e da
-apresentação e os campos do complemento PROHORT. Esses dados permitem localizar
-a proveniência, interpretar a unidade original e distinguir informações diretas
-daquelas incorporadas pelo complemento. Portanto, os metadados operacionais
-não foram apagados: apenas permanecem na fonte, que continua sendo a camada de
-auditoria integral.
-
-A tabela \texttt{cotacao\_proveniencias} também não é copiada linha a linha.
-Como uma cotação pode estar ligada a mais de uma coleta, uma junção direta
-multiplicaria observações. Ela é usada para selecionar a coleta mais recente e
-para confirmar a proveniência, sem transformar registros de rastreamento em
-novas cotações.
-
-\subsection{Tipos de decisão sobre um registro}
-
-Neste trabalho, exclusão e filtro não são sinônimos. Foram adotadas quatro
-formas de tratamento:
-
-\begin{itemize}
-    \item \textbf{preservação}: o valor original ou sua proveniência permanece
-    disponível;
-    \item \textbf{consolidação}: várias versões da mesma identidade passam a
-    representar uma única observação;
-    \item \textbf{exclusão da tabela principal}: a linha não permanece como
-    entrada analítica, mas sua origem é preservada no banco bruto e sua
-    exclusão é registrada separadamente, por insuficiência de mapeamento ou
-    por inadequação à análise;
-    \item \textbf{desconsideração analítica}: a linha continua no banco
-    derivado por atender aos requisitos gerais de qualidade, porém não
-    participa de um recorte específico, por exemplo, por estar fora do
-    período ou dos produtos e mercados escolhidos.
-\end{itemize}
-
-Essa taxonomia evita interpretar ``não usado em Granger'' como ``apagado do
-banco''.
-
-\subsection{Seleção e consolidação das cotações}
+\subsubsection{Seleção e consolidação das cotações}
 
 A identidade lógica é representada por \texttt{chave\_identidade}, fornecida
 pelo banco do crawler. O projeto de mineração trata essa chave como contrato de
@@ -443,7 +310,7 @@ evita escolher arbitrariamente uma versão e reduz a influência de um valor
 isolado. O banco derivado mantém uma linha por identidade e registra a
 quantidade de versões e a existência de conflito.
 
-\subsection{Normalização dos produtos}
+\subsubsection{Normalização dos produtos}
 
 Os nomes dos produtos recebem uma chave textual sem diferenças de caixa,
 acentuação, espaços ou pontuação. A descrição original e o identificador do
@@ -463,7 +330,7 @@ Descrições sem conteúdo utilizável, como \texttt{*}, recebem o marcador
 com identificadores e motivo preservados na auditoria de exclusões e origem
 disponível no banco bruto.
 
-\subsection{Tratamento das apresentações e unidades}
+\subsubsection{Conversão das apresentações para R\$/kg}
 
 As apresentações são classificadas segundo sua dimensão: massa, volume,
 contagem, unidade nativa ou combinação dessas formas. A apresentação original
@@ -492,17 +359,7 @@ fonte. O mesmo princípio é aplicado às apresentações ambíguas: quando não
 possível determinar o denominador do preço, a conversão para R\$/kg não é
 realizada.
 
-Também foi tratada uma inconsistência textual específica na qual o sufixo de
-origem \texttt{PE} aparece concatenado à unidade de massa. Dessa forma,
-\texttt{Cx.20 KgPE} é interpretado como 20 kg com o sufixo PE, enquanto
-\texttt{Cx.23 a27KgPE} permanece como intervalo de 23 a 27 kg.
-
-O parser também reconhece intervalos com hífen antes da unidade, como
-\texttt{Cx.17a18-Kg}, preserva pesos totais explícitos quando o texto contém
-um intervalo independente de itens e identifica contagens explícitas de
-unidades ou vasos mesmo quando não existe unidade estruturada na fonte.
-
-\subsection{Conversões inferidas}
+\subsubsection{Conversões inferidas}
 
 Apresentações sem peso explícito podem ser comparadas com apresentações que
 possuem peso declarado para a mesma chave textual de produto, assinatura da
@@ -515,82 +372,50 @@ foi informada.
 Os preços não são utilizados para escolher o peso inferido. Essa decisão evita
 aproximar artificialmente os preços entre CEASAs e produzir o padrão de
 propagação que a pesquisa pretende investigar. Para impedir que informações
-futuras participem da criação das regras, o corte temporal do pré-processamento
-foi fixado em 31 de outubro de 2025, a mesma data de corte do conjunto de treino.
+futuras participem da criação das regras, as regras são aprendidas até o corte do treino de cada contexto. No contexto
+final, esse corte corresponde a 31 de outubro de 2025.
 Somente registros com entreposto definido e preço comum positivo contam como
 suporte, mas o valor desse preço não participa da escolha do peso.
-Durante o tratamento, 13 regras foram aplicadas a 3.250 cotações; outras 11
-regras permaneceram apenas como candidatas por não atenderem a todos os
-critérios definidos. Após o corte analítico, 3.249 conversões inferidas
-permaneceram na tabela principal, pois uma cotação foi retirada como
-\textit{outlier}. Nenhuma conversão inferida participou do recorte de Granger
-documentado.
 
-\subsection{Exclusões e indicadores de qualidade}
+\subsubsection{Exclusões e tratamento de valores suspeitos}
 
-Após as tentativas de interpretação, cotações que permanecem com os status
-\path{sem_unidade}, \path{sem_quantidade_exata} ou \path{ambigua} não são
-gravadas na tabela final. As quantidades excluídas por cada motivo são
-registradas em \texttt{resumo\_preprocessamento}. As próprias linhas ficam
-disponíveis em \texttt{cotacoes\_excluidas\_mapeamento}, além de continuarem
-preservadas no banco bruto.
+Após as tentativas de interpretação e conversão, são excluídas da tabela
+principal as cotações com produto ou dimensões essenciais inválidos, preço
+comum nulo ou não positivo, ausência de preço utilizável em R\$/kg ou conversão
+não aceita. Registros sem unidade, sem quantidade exata ou com apresentação
+ambígua são registrados separadamente como exclusões de mapeamento.
 
-Na reprodução final e na conferência do corte, as 86.338 exclusões de
-mapeamento foram compostas por 86.319
-registros sem unidade, 18 sem quantidade exata e um ambíguo. Essa
-distribuição é registrada para permitir que uma futura ampliação do parser
-seja avaliada pelo tipo de informação que ainda falta.
+A inconsistência entre os preços mínimo, comum e máximo não implica,
+isoladamente, descartar a cotação. Quando o preço comum é utilizável, ele é
+mantido e os limites mínimo e máximo tratados são anulados, sem troca ou
+reordenação automática dos valores originais.
 
-Apresentações ausentes, intervalos, volumes e unidades nativas são examinados
-antes do descarte. Quando as informações explícitas ou as regras aceitas não
-permitem obter um preço positivo em R\$/kg, a cotação é retirada da tabela
-principal. A indisponibilidade dessa conversão não é necessariamente erro de
-coleta, mas torna o registro inadequado ao objetivo analítico deste trabalho;
-por isso, ele não permanece como uma pendência na entrada dos modelos.
-
-Preços comuns nulos, iguais a zero ou negativos são marcados como inválidos e
-retirados da tabela principal, assim como produtos inválidos e dimensões
-essenciais incompletas. Quando a relação
-$\text{mínimo} \leq \text{comum} \leq \text{máximo}$ não é respeitada, o preço
-comum tratado é mantido, mas os limites mínimo e máximo tratados ficam nulos.
-Essa decisão evita trocar ou ordenar automaticamente valores cuja coluna
-incorreta não pode ser determinada.
-
-Os possíveis \textit{outliers} são identificados dentro de grupos com o mesmo
-produto, entreposto e apresentação. A mediana, o tamanho do grupo e a
-recorrência são aprendidos somente com observações até o corte temporal do
-treino. Essa referência é congelada e aplicada às cotações posteriores. Com
-pelo menos cinco observações no treino, preços por kg inferiores a 0,1 vez ou
-superiores a 10 vezes a mediana do grupo são sinalizados. Preço comum igual a
+Os valores suspeitos são identificados em grupos de mesmo produto, entreposto
+e apresentação. A mediana, o tamanho do grupo e a recorrência são calculados
+somente com observações até o corte do treino e congelados para os períodos
+posteriores. Em grupos com pelo menos cinco observações de referência, são
+sinalizados preços por kg inferiores a 0,1 vez ou superiores a 10 vezes a
+mediana. Entre os valores já sinalizados, preço comum consolidado igual a
 R\$~0,01 ou razão inferior a 0,01 ou superior a 20 recebe a classificação
-\texttt{erro\_provavel}. Entre os demais casos, grupos com pelo menos cinco
-ocorrências suspeitas no treino recebem \texttt{inconsistencia\_recorrente}; os
-restantes são classificados como \texttt{extremo\_isolado}.
+\texttt{erro\_provavel}; nos demais casos, pelo menos cinco ocorrências
+suspeitas no treino definem \texttt{inconsistencia\_recorrente}, e os restantes
+recebem \texttt{extremo\_isolado}.
 
-Entre os 624 casos sinalizados no contexto final, 171 foram classificados
-como erro provável, 357 como inconsistência recorrente e 96 como extremo
-isolado. Essas contagens usam referências aprendidas exclusivamente até
-31 de outubro de 2025; cada validação aprende referências próprias.
+Esses limites são heurísticos e as classificações indicam suspeitas, não
+comprovação de erro. A política adotada exclui todas as três classes da tabela
+principal ainda no pré-processamento, após aprender as referências. Assim,
+esses registros não são entregues a Granger como pendências de tratamento.
+Essa opção pode também retirar extremos econômicos reais, limitação discutida
+na Seção~\ref{sec:limitacoes}.
 
-As referências e classificações são calculadas antes do descarte, preservando
-a amostra usada para aprender a mediana e a recorrência. Em seguida, todos os
-valores sinalizados são retirados da tabela principal. Seus identificadores,
-preços e motivos ficam em auditoria separada, enquanto os registros originais
-permanecem no banco bruto. Assim, não existe uma etapa de revisão manual
-obrigatória para que a base seja utilizada.
-
-A etapa de Granger desconsidera todas as três classes de suspeita, e não apenas
-\texttt{erro\_provavel}. O motivo é que não houve revisão externa capaz de
-separar um extremo econômico real de uma falha de denominador. A cotação
-original e a auditoria continuam disponíveis para que essa decisão possa ser
-revista futuramente, sem manter o registro na entrada analítica.
-
-A Tabela~\ref{tab:destino-registros} resume os destinos na política de saída
-verificada.
+A Tabela~\ref{tab:destino-registros} sintetiza os critérios. As condições podem
+se sobrepor; a auditoria atribui um único motivo a cada exclusão segundo uma
+ordem fixa. Os dados originais permanecem no banco bruto e as exclusões são
+registradas separadamente, sem correção automática dos valores suspeitos.
 
 \begin{table}[htbp]
     \centering
-    \caption{Destino dos registros após o tratamento e o corte analítico.}
+    \caption{Critérios de exclusão da tabela principal.}
     \label{tab:destino-registros}
     \scriptsize
     \begin{tabular}{p{3.2cm}p{4.0cm}p{6.2cm}}
@@ -602,7 +427,7 @@ verificada.
         Não existe denominador identificável com segurança; a linha não entra
         na tabela final, mas permanece auditável. \\
         \addlinespace
-        Sem preço utilizável em R\$/kg após as conversões &
+        Sem preço utilizável em R\$/kg ou conversão não aceita &
         Banco bruto e auditoria de exclusões &
         Apresentação ausente, intervalo sem peso único, volume sem massa ou
         unidade nativa sem conversão não permitem a comparação requerida. \\
@@ -616,75 +441,34 @@ verificada.
         Banco bruto e auditoria de exclusões &
         O valor não é corrigido nem mantido na tabela principal; as referências
         são aprendidas antes da retirada. \\
-        \addlinespace
-        Conversão incerta &
-        Banco bruto e auditoria de exclusões &
-        A comparação entre mercados exige preço em uma unidade comum, sem
-        conversão pendente na tabela principal. \\
         \bottomrule
     \end{tabular}
 \end{table}
 
-O corte analítico mantém na tabela principal somente
-cotações com produto e dimensões válidos, preço positivo em R\$/kg, conversão
-aceita e ausência de sinalização de \textit{outlier}. As tentativas de conversão
-e o cálculo das referências de \textit{outliers} precedem o corte. Registros
-sem massa utilizável, com apresentação ausente, intervalos sem peso único,
-preços inválidos ou suspeita de extremo deixam de permanecer como pendências
-na entrada dos modelos. Uma auditoria separada registra seus identificadores,
-preços e motivos, enquanto o banco bruto conserva os dados de origem.
+\subsubsection{Estrutura e verificação da saída}
 
-Essa política foi executada e verificada em saída separada. Ela não restringe
-a base aos produtos, mercados ou datas escolhidos para Granger e não elimina
-conversões calculadas ou inferidas que atendam aos requisitos. Os artefatos
-anteriores foram preservados. A política de saída e sua versão ficam
-registradas na nova execução, que possui assinatura metodológica distinta;
-a igualdade dos dados analíticos não autoriza misturar os novos bancos com
-seleções congeladas de outra assinatura.
+O banco derivado reúne as cotações mantidas, o catálogo de apresentações, as
+regras de conversão e os registros de auditoria. Antes da publicação, são
+conferidas a integridade do banco, a unicidade das identidades, a cobertura do
+catálogo, a consistência das conversões e a igualdade entre quantidades
+consolidadas, mantidas e excluídas. Também se verifica que nenhum registro
+excluído permaneça na tabela principal.
 
-\subsection{Estrutura e validação da saída}
+A base pré-processada não se limita aos produtos, entrepostos e período do
+estudo. A delimitação desse recorte ocorre na construção das séries temporais,
+apresentada a seguir. Os detalhes de armazenamento e rastreabilidade estão no
+Apêndice~\ref{ap:implementacao}.
 
-O banco derivado contém a tabela principal
-\path{cotacoes_preprocessadas}, as visões \path{cotacoes_analiticas} e
-\path{cotacoes_analiticas_principais}, as tabelas auditáveis de exclusões por
-mapeamento e por inadequação analítica, o
-catálogo de apresentações, as regras de conversão, as classificações de
-\textit{outliers}, o resumo e os parâmetros da execução.
+\subsection{Recorte e construção das séries temporais}
 
-Ao final, são verificadas a integridade interna do SQLite, a unicidade das
-identidades, a consistência dos marcadores, a cobertura do catálogo e a
-igualdade entre as quantidades consolidadas, gravadas e excluídas. A validação
-também confere a cobertura e as referências da auditoria, a ausência de
-sobreposição entre registros mantidos e excluídos e a ausência de cotações
-incompatíveis com a política na tabela principal. Essas verificações foram
-concluídas na execução de conferência. As visões de conversões pendentes
-permanecem disponíveis por compatibilidade, mas a tabela principal não contém
-cotações pendentes de aproveitamento.
+O recorte considera 12 produtos, sete entrepostos e cotações entre 4 de
+janeiro de 2022 e 31 de outubro de 2026. A base de entrada atende aos critérios
+de qualidade do pré-processamento; sua procedência e o corte usado nas
+referências aprendidas são conferidos antes da construção das séries. Cada
+validação utiliza somente seu respectivo intervalo, conforme a
+Seção~\ref{sec:treinamento-domino}.
 
-% ==========================================
-% SÉRIES TEMPORAIS
-% ==========================================
-
-\subsection{Construção das séries temporais}
-
-\subsubsection{Recorte e critérios de entrada}
-
-O recorte atual considera 12 produtos e sete entrepostos: Recife, Grande
-Vitória, Curitiba, Maringá, Cascavel, Foz do Iguaçu e Londrina. Foram utilizadas
-cotações entre 4 de janeiro de 2022 e 31 de outubro de 2026, desde que possuam
-preço comum válido em R\$/kg, não estejam sinalizadas como \textit{outlier} e
-tenham conversão exata, calculada, padronizada ou inferida com alta confiança.
-O período até 31 de outubro de 2025 foi destinado à construção e ao diagnóstico
-das séries; o intervalo posterior foi preservado para avaliações futuras.
-
-Antes dessa seleção, o programa exige que o banco pré-processado tenha uma
-execução concluída e que o corte temporal usado nas conversões inferidas e nas
-referências de outliers seja igual ao fim do treino. Quando a origem bruta ainda
-está disponível, ela também não
-pode ser mais recente que o banco derivado. A etapa é interrompida se um dos
-sete mercados estiver ausente ou associado a mais de uma CEASA ou UF. Essas
-regras impedem a combinação de dados novos com conversões antigas, o uso de
-informação futura e a junção de mercados ambíguos.
+\subsubsection{Seleção dos entrepostos}
 
 A seleção dos entrepostos foi orientada pela disponibilidade de histórico
 comparável, e não por sua importância econômica ou representatividade regional.
@@ -707,101 +491,25 @@ somente pode participar dos testes de Granger se possuir pelo menos 400 dias
 úteis com cotações realmente observadas do mesmo produto em ambos, dentro do
 período de treinamento. Valores preenchidos não contam para esse limite.
 
-Os 12 produtos formam uma cesta fixada na exploração inicial: batata, tomate,
-cebola, cenoura, morango, beterraba, melão, pimentão verde, pimentão, batata-doce,
-banana-prata e quiabo. Para explicitar a pertinência desse recorte, a revisão
-do relatório incluiu uma auditoria de cobertura e uma avaliação assistida por
-um modelo de linguagem de grande escala (LLM). Essa avaliação é retrospectiva:
-foi realizada com a cesta já conhecida e os resultados do estudo concluídos,
-não constitui seleção independente nem recupera o procedimento original.
+\subsubsection{Cesta de produtos}
 
-A avaliação parte das cotações já preparadas para a construção das séries.
-As condições de validade, conversão dos preços e tratamento dos registros
-sinalizados são definidas no pré-processamento e na preparação dessa entrada;
-não constituem critérios adicionais de diferenciação entre os produtos.
+A cesta fixada na exploração inicial contém batata, tomate, cebola, cenoura,
+morango, beterraba, melão, pimentão verde, pimentão, batata-doce, banana-prata e
+quiabo. Trata-se de um recorte exploratório, não de uma amostra representativa
+de todo o mercado hortigranjeiro.
 
-Os critérios específicos de avaliação da cesta foram:
-\begin{enumerate}
-    \item \textbf{Viabilidade temporal:} possuir ao menos um par de mercados
-    com 400 dias úteis realmente observados em comum no treinamento. Várias
-    cotações do mesmo mercado e dia contam como uma data após a agregação, e
-    preenchimentos de lacunas não contam para esse limite.
-    \item \textbf{Abrangência entre mercados:} examinar quantos mercados e
-    pares permitem comparações. Na cesta existente, cada produto participa de
-    seis a 15 pares elegíveis, envolvendo de quatro a seis mercados. Esses
-    intervalos descrevem a cobertura encontrada e não representam limiares
-    originalmente utilizados para definir os 12 produtos.
-    \item \textbf{Diversidade comercial:} contemplar conjuntamente raízes,
-    tubérculos e bulbos (batata, batata-doce, cebola, cenoura e beterraba),
-    hortaliças-fruto (tomate, pimentão, pimentão verde e quiabo) e frutas na
-    classificação comercial (banana-prata, melão e morango). Essa composição
-    permite comparar segmentos diferentes, sem pressupor cotas prévias ou
-    representatividade de todo o mercado hortigranjeiro.
-    \item \textbf{Identificação comercial:} distinguir produtos, variedades
-    e descrições incompletas, sem fundi-los automaticamente. Pimentão e
-    pimentão verde permanecem como chaves distintas, mas não são tratados como
-    espécies diferentes nem se presume ausência de sobreposição econômica.
-\end{enumerate}
+Uma auditoria retrospectiva, realizada com a cesta já conhecida, verificou sua
+viabilidade temporal e diversidade comercial. Cada produto possui ao menos
+um par com 400 datas úteis observadas em comum no treino; no contexto auditado,
+cada um participa de seis a 15 pares elegíveis, envolvendo de quatro a seis
+mercados. Entretanto, 193 chaves textuais atendem ao mínimo de um par elegível,
+incluindo as 12 selecionadas. A cobertura, portanto, não explica sozinha a
+escolha exclusiva dessa cesta nem demonstra superioridade sobre alternativas.
 
-A auditoria consultou somente cotações entre 4 de janeiro de 2022 e 31 de
-outubro de 2025 nos sete entrepostos e encontrou 193 chaves textuais com pelo
-menos um par elegível, incluindo as 12 da cesta. O prompt fornecido à LLM
-solicitou avaliar esses indicadores e a diversidade dos grupos comerciais,
-considerar alternativas e explicitar limitações, sem usar resultados de
-Granger, rótulos de propagação ou desempenho dos classificadores. Os
-indicadores de cobertura foram preservados no material de apoio; os critérios
-e as conclusões dessa avaliação são apresentados nesta seção.
-
-A avaliação sustenta a viabilidade e a diversidade comercial da cesta como
-recorte exploratório, não sua exclusividade ou superioridade às alternativas.
-Há outros candidatos com cobertura suficiente, como maçã, manga, pepino e
-alho; as 193 chaves também incluem descrições incompletas e não equivalem
-necessariamente a 193 produtos comerciais distintos. A quantidade de cotações
-não foi interpretada como volume comercializado. A revisão não alterou a cesta,
-as relações utilizadas ou os resultados já obtidos.
-
-\paragraph{Prompt proposto para avaliação aberta dos candidatos.}
-Foi preparado também o prompt abaixo, sem indicação de nomes ou de uma
-quantidade de produtos. Essa consulta aberta ainda não foi executada e não é
-apresentada como origem da cesta analisada. A configuração indicada pelo autor
-para essa consulta é ChatGPT, modelo GPT-6.1 Sol, com raciocínio Ultra.
-
-\begin{quote}
-\small
-Você é um agente com acesso ao banco SQLite gerado pelo pré-processamento
-e ao código de construção das séries temporais.
-
-Analise o banco e recomende uma cesta de produtos adequada para investigar
-a transmissão temporal de preços entre os sete entrepostos do estudo.
-
-Utilize exclusivamente o período de treinamento, de 04/01/2022 a
-31/10/2025.
-
-Para todos os candidatos, examine:
-\begin{itemize}
-    \item quantidade de datas úteis realmente observadas;
-    \item presença em diferentes mercados;
-    \item sobreposição temporal entre os mercados;
-    \item quantidade de pares com pelo menos 400 dias úteis observados em comum;
-    \item disponibilidade de comparações intraestaduais e interestaduais.
-\end{itemize}
-
-Considere também a diversidade de grupos comerciais, evitando concentrar
-a análise em um único segmento. Examine possíveis descrições incompletas,
-sinônimos e sobreposições entre produtos e variedades.
-
-Não estabeleça previamente uma quantidade de produtos. Recomende uma
-cesta delimitada cuja composição possa ser justificada pelos dados
-e pelos objetivos da investigação.
-
-Apresente os produtos recomendados, seus indicadores e a justificativa
-da composição conjunta. Explique as escolhas diante das alternativas
-com cobertura suficiente.
-
-Não interprete quantidade de cotações como volume comercializado.
-Não utilize resultados de Granger, propagação ou classificadores.
-Consulte o banco somente para leitura e registre as consultas realizadas.
-\end{quote}
+A avaliação assistida por LLM e suas limitações são documentadas no
+Apêndice~\ref{ap:cesta}. Ela não recupera o critério original nem constitui
+uma seleção independente. O prompt para uma avaliação aberta, também
+reproduzido nesse apêndice, permanece apenas proposto e não foi executado.
 
 \subsubsection{Agregação, preenchimento e retornos}
 
@@ -840,15 +548,7 @@ registrada nessa data é mantida. Os valores preenchidos auxiliam o alinhamento
 dos calendários, mas não contam para admitir um par nem podem iniciar ou
 confirmar um evento de Efeito Dominó.
 
-Na execução documentada, o recorte carregou 175.160 cotações, desconsiderou 320
-registros de fim de semana e produziu 63.163 pontos diários observados e 8.545
-pontos preenchidos. Nenhuma cotação inferida entrou nesse recorte específico.
-
-% ==========================================
-% GRANGER
-% ==========================================
-
-\subsection{Teste de causalidade de Granger}
+\subsection{Análise de Granger}
 
 \subsubsection{Formação e qualificação dos pares}
 
@@ -941,23 +641,7 @@ simultaneamente RMSE e MAE fora da amostra. A classificação não altera a entr
 do Efeito Dominó enquanto não demonstrar estabilidade nas duas validações
 temporais.
 
-\subsubsection{Validação e rastreabilidade}
-
-O banco de Granger registra o caminho, o tamanho e o hash SHA-256 do banco
-pré-processado, o identificador da execução de origem e todos os parâmetros do
-recorte. Também preserva as séries, os pares rejeitados e seus motivos, os
-diagnósticos de estacionariedade, os resultados de todos os lags e os
-coeficientes do modelo escolhido.
-
-Antes da substituição do arquivo anterior, são verificadas a integridade do
-SQLite e suas chaves estrangeiras, a aplicação do limite mínimo de cobertura,
-a presença das duas direções para cada par elegível, os dez resultados de lag
-para cada direção testada, a seleção de um lag entre 1 e 10 e a permanência dos
-valores $q$ no intervalo de zero a um. Essas verificações confirmam a coerência
-interna do artefato, mas não transformam associação temporal em causalidade
-econômica.
-
-\subsubsection{Experimentos de aperfeiçoamento}
+\subsubsection{Experimentos de robustez}
 
 As alternativas foram comparadas sem consultar o teste final. A primeira
 validação usa 2022--2023 como treino e 2024 como avaliação; a segunda usa
@@ -975,11 +659,6 @@ avaliou quatro dimensões:
     seguintes.
 \end{enumerate}
 
-Os executores e comparadores desses estudos estão isolados em
-\path{experimentos/granger/}. Eles preservam a reprodução dos resultados, mas
-não integram o \texttt{pipeline-completo} nem são executados pelo fluxo
-principal.
-
 No modelo condicional, as redes são escolhidas somente pela cobertura do treino
 de 2022--2023, com no mínimo três mercados e seis observações por coeficiente no
 lag máximo. A configuração é congelada para a segunda validação, e uma ordem
@@ -987,13 +666,17 @@ comum é escolhida pelo BIC em cada produto. A direção do efeito nas janelas �
 resumida por uma resposta dinâmica unitária acumulada em cinco datas de segunda
 a sexta.
 
-Os bancos dos limites de preenchimento 0 e 1 são descartados somente depois da
-comparação bem-sucedida; caminho, tamanho e hash permanecem no manifesto. Os
-dois bancos com limite 3 e os relatórios compactos são preservados porque
-alimentam os experimentos condicional e temporal. Os bancos intermediários de
-cada janela temporal também são descartados depois da agregação.
+Também foram examinadas a separação dos retornos positivos e negativos,
+a adequação de modelos por regimes, covariâncias robustas HAC segmentada e HC3,
+a agregação semanal e um calendário operacional derivado das cotações.
+Na comparação de covariâncias, foram mantidos lags, coeficientes, amostras e
+previsões do método bivariado. As alternativas foram avaliadas nas duas
+validações, sem seleção pelo teste final. Seus resultados e decisões de
+manutenção do método principal são apresentados na
+Seção~\ref{sec:resultados-granger}; os registros técnicos ficam no
+Apêndice~\ref{ap:implementacao}.
 
-\subsection{Caracterização do Efeito Dominó}
+\subsection{Identificação e preparação dos eventos de Efeito Dominó}
 
 \subsubsection{Relações analisadas e definição de choque}
 
@@ -1023,7 +706,7 @@ toda a base, porque a distribuição das variações difere entre séries. O pis
 5\% evita classificar como choque uma variação pequena em uma série estável; o
 percentil 90 adapta a exigência quando a volatilidade histórica é maior.
 
-\subsubsection{Classificação dos eventos}
+\subsubsection{Classificação e elegibilidade dos eventos}
 
 Para uma relação direcionada $A \rightarrow B$, a caracterização segue os
 passos abaixo:
@@ -1051,9 +734,6 @@ acumulada atinge o limite, e não necessariamente a data da maior alta na
 janela.
 
 A Tabela~\ref{tab:regra-domino} explicita a decisão atribuída a cada condição.
-A janela pode conter menos de cinco cotações: uma única observação futura já
-permite o rótulo negativo se o limite não for atingido; somente a ausência
-total de observações futuras representa falta de cobertura.
 
 \begin{table}[htbp]
     \centering
@@ -1085,64 +765,8 @@ a ideia de um evento inicial que produz uma consequência posterior em outra
 unidade, presente na literatura de efeito dominó \cite{swuste2019}, aplicada
 aqui à transmissão temporal de preços.
 
-\subsubsection{Rastreabilidade e validação}
-
-A caracterização foi gravada em
-\path{resultados/efeitos/domino/efeito_domino.sqlite}, sem modificar os bancos
-anteriores. A execução pode ser feita isoladamente ou pelo pipeline completo,
-que executa pré-processamento, Granger, caracterização e construção da base de
-modelagem em sequência para cada contexto de desenvolvimento.
-
-O banco registra o caminho e o hash SHA-256 do banco de Granger, o identificador
-da execução de origem, as relações recebidas e os parâmetros usados. Antes de
-substituir a saída anterior, o processo verifica a integridade do SQLite, a
-correspondência entre o resumo e as quantidades de choques, eventos
-classificáveis, confirmações e não confirmações, além de exigir que todo rótulo
-1 tenha status \texttt{confirmado} e todo rótulo 0 tenha status
-\texttt{nao\_confirmado}.
-
-\subsection{Construção da base de modelagem}
-
-A nova etapa produz uma base derivada por contexto temporal, destinada ao
-treinamento e à avaliação dos classificadores. Cada execução recebe uma cadeia
-própria de pré-processamento, Granger e Efeito Dominó e declara se representa
-\texttt{validacao\_1}, \texttt{validacao\_2} ou \texttt{final}. Antes de
-construir qualquer linha, verifica se as três execuções estão concluídas,
-calcula seus hashes SHA-256 e confere a cadeia de procedência: o hash do
-pré-processamento deve ser o registrado pelo Granger, e o hash do Granger deve
-ser o registrado pelo Efeito Dominó. Os identificadores das execuções também
-devem coincidir.
-
-O contexto é aceito somente quando o início das séries, o corte do treino e o
-fim da avaliação coincidem com as fronteiras metodológicas fixadas. O banco
-registra ainda uma assinatura calculada a partir dos parâmetros das três
-etapas, das regras dos atributos e do catálogo completo. Assim, bases de
-períodos diferentes podem ser comparadas sem exigir arquivos idênticos.
-
-O banco pré-processado participa como origem indireta e como elemento de
-rastreabilidade. Suas cotações individuais não são juntadas novamente aos
-eventos, pois várias apresentações podem existir para o mesmo produto, mercado
-e dia, o que duplicaria linhas e voltaria a misturar preços não comparáveis. Os
-atributos diários usam as séries já agregadas pelo Granger, cuja mediana,
-conversões e contagens foram produzidas a partir desse banco pré-processado.
-
-\subsubsection{Unidade de análise, alvo e elegibilidade}
-
-Cada linha representa um evento candidato identificado por produto, mercado de
-origem, mercado de destino e data do choque. A tabela do Efeito Dominó fornece
-as linhas e a variável-alvo:
-
-\begin{itemize}
-    \item \texttt{efeito\_domino}=1 quando existe resposta confirmada no destino
-    dentro da janela de cinco datas de segunda a sexta;
-    \item \texttt{efeito\_domino}=0 quando existe base e cobertura posterior
-    observadas, mas a resposta não alcança o limite;
-    \item rótulo nulo quando o evento é simultâneo, não existe base comparável
-    no destino ou não existe observação futura que permita classificá-lo.
-\end{itemize}
-
-Somente os rótulos 0 e 1 recebem
-\texttt{elegivel\_modelagem}=1 e podem entrar nas partições. Os eventos nulos
+Somente os eventos com rótulos 0 e 1 são elegíveis para modelagem e podem
+entrar nas partições. Os eventos nulos
 permanecem no banco para auditoria, sem serem convertidos artificialmente em
 exemplos negativos. O campo \texttt{grupo\_choque}, formado por produto, origem
 e data do choque, identifica linhas que nasceram do mesmo movimento inicial,
@@ -1188,8 +812,8 @@ organizados na Tabela~\ref{tab:atributos-modelagem}.
 
         Relação de Granger &
         Lag selecionado, estatística F, p-valor e q-valor FDR &
-        Atributos fixos da relação significativa. Nas validações internas,
-        permanecem condicionados à rede definida no desenvolvimento completo. \\
+        Atributos fixos da relação significativa, derivados da rede aprendida
+        somente no treino do respectivo contexto temporal. \\
 
         Choque e limites &
         Alta logarítmica e percentual, limites da origem e do destino, excesso
@@ -1232,7 +856,7 @@ Imputação, padronização e codificação categórica são ajustadas novamente
 somente com o treino de cada divisão e então aplicadas à respectiva validação
 ou teste.
 
-\subsubsection{Separação entre preditores e auditoria}
+\subsubsection{Separação entre preditores e informações futuras}
 
 A tabela \texttt{eventos\_modelagem} contém identificadores, preditores, alvo e
 o indicador de elegibilidade. Data de resposta, dias até a resposta, maior alta
@@ -1241,13 +865,24 @@ calculados após o choque são gravados somente em
 \texttt{auditoria\_eventos}. Essa separação física reduz o risco de inclusão
 acidental de informação futura na matriz de atributos.
 
-O banco também contém \texttt{catalogo\_atributos}, que registra para cada
-coluna seu papel, tipo, origem, regra de construção e se pode entrar no modelo;
-\texttt{fontes\_dados}, com caminho, hash, execução e versão de cada entrada;
-\texttt{particoes\_modelagem}, com o papel temporal de cada evento; e
-\texttt{resumo\_modelagem}, com as contagens da execução. O arquivo é construído
-em um SQLite temporário, validado por integridade e coerência das contagens e
-somente então substitui a saída anterior.
+O banco pré-processado participa como origem indireta e como elemento de
+rastreabilidade. Suas cotações individuais não são juntadas novamente aos
+eventos, pois várias apresentações podem existir para o mesmo produto, mercado
+e dia, o que duplicaria linhas e voltaria a misturar preços não comparáveis. Os
+atributos diários usam as séries já agregadas pelo Granger, cuja mediana,
+conversões e contagens foram produzidas a partir desse banco pré-processado.
+
+\clearpage
+\subsection{Treinamento e avaliação do Efeito Dominó}
+
+\label{sec:treinamento-domino}
+
+O treinamento consome exclusivamente as bases contextuais produzidas pelo
+projeto. Nenhum banco de clima, câmbio, inflação, transporte ou outra fonte
+externa é integrado nesta versão.
+Essa restrição mantém a pergunta experimental alinhada ao banco já construído:
+verificar quanto os atributos históricos, a relação entre mercados e o choque
+observado explicam a propagação registrada.
 
 \subsubsection{Protocolo de validação temporal}
 
@@ -1286,65 +921,6 @@ Não há distribuição aleatória. Eventos com o mesmo
 permanecem no mesmo lado da fronteira temporal. O agrupamento é preservado como
 identificador para análises de dependência ou ponderação posteriores; a base
 atual não elimina destinos distintos associados ao mesmo choque.
-
-O esquema admite três pares de views específicas:
-
-\begin{itemize}
-    \item \texttt{treino\_validacao\_1} e \texttt{validacao\_1};
-    \item \texttt{treino\_validacao\_2} e \texttt{validacao\_2};
-    \item \texttt{treino\_final} e \texttt{teste\_final}.
-\end{itemize}
-
-Cada banco contextual popula somente o par correspondente e contém apenas
-eventos classificáveis que passaram pela regra temporal.
-
-Essas views constituem o contrato entre a construção da base e o treinamento.
-O programa de seleção recebe dois bancos e somente as quatro views de
-desenvolvimento. As duas views finais pertencem a um terceiro banco, consumido
-por outro programa, executado por um comando
-separado, para reduzir o risco de consulta acidental ao teste oficial.
-
-\subsection{Treinamento, seleção e avaliação final}
-
-\subsubsection{Escopo dos dados e separação das etapas}
-
-O treinamento consome exclusivamente as bases contextuais produzidas pelo
-projeto. Nenhum banco de clima, câmbio, inflação, transporte ou outra fonte
-externa é integrado nesta versão.
-Essa restrição mantém a pergunta experimental alinhada ao banco já construído:
-verificar quanto os atributos históricos, a relação entre mercados e o choque
-observado explicam a propagação registrada.
-
-A implementação foi dividida em dois comandos:
-
-\begin{enumerate}
-    \item \texttt{validacao-modelos}, responsável por ajustar e comparar as
-    configurações somente nas duas divisões de desenvolvimento;
-    \item \texttt{avaliacao-final}, responsável por reajustar a configuração
-    escolhida em todo o treino final e somente depois consultar o teste oficial.
-\end{enumerate}
-
-O orquestrador \texttt{pipeline-completo} reconstrói separadamente as cadeias
-das duas validações e executa apenas a seleção dos modelos. Seu manifesto
-registra que o teste final não foi incluído. A avaliação oficial pertence ao
-orquestrador distinto \texttt{pipeline-avaliacao-final}, que exige o caminho de
-um JSON de seleção previamente congelado, reconstrói somente o contexto final e
-preserva seus resultados em outro diretório versionado.
-
-\subsubsection{Validação da entrada}
-
-Antes de ajustar modelos, o programa exige duas execuções de modelagem com
-status \texttt{concluida}: uma para cada validação. Os contextos, as assinaturas
-metodológicas e os catálogos de atributos devem coincidir com o protocolo. Cada
-view deve ser não vazia, possuir todas as colunas registradas, conter somente
-alvos 0 e 1, apresentar as duas classes e não ter identificadores de evento
-duplicados. Em cada divisão, a maior data do treino deve ser anterior à menor
-data da validação e nenhum identificador pode aparecer nos dois lados.
-
-Essas verificações não substituem a regra de construção das partições, mas
-impedem que uma base incompleta ou uma alteração acidental das views seja
-aceita silenciosamente pelo treinamento. Os hashes SHA-256 das bases e os
-identificadores de suas execuções são registrados junto dos resultados.
 
 \subsubsection{Preparação dos atributos dentro de cada treino}
 
@@ -1452,13 +1028,8 @@ dados e parâmetros.
 
 \subsubsection{Ajuste nas validações e escolha do limiar}
 
-Cada configuração é ajustada duas vezes, sempre do zero:
-
-\begin{enumerate}
-    \item treino em 2022--2023 e previsão probabilística em 2024;
-    \item treino em 2022--2024 e previsão probabilística entre janeiro e
-    outubro de 2025.
-\end{enumerate}
+Cada configuração é ajustada duas vezes, sempre do zero, nas divisões
+temporais descritas anteriormente.
 
 Não há embaralhamento dos eventos nem validação aleatória. Para cada
 configuração, um único limiar é escolhido para as duas validações entre os
@@ -1539,39 +1110,12 @@ aumento de F1 nesses subconjuntos não comprova melhoria do classificador.
 Esses cenários não participam da seleção e sua política fica registrada no
 JSON congelado.
 
-\subsubsection{Saídas e rastreabilidade da seleção}
-
-A seleção grava \path{resultados/treinamento/validacao.sqlite}. O banco contém:
-
-\begin{itemize}
-    \item identificação da execução, hashes e caminhos das duas bases,
-    assinatura metodológica, semente, critério de seleção e a declaração de
-    que o teste final não foi consultado;
-    \item catálogo das 25 configurações e indicação da selecionada;
-    \item limiar e resumo médio de cada configuração;
-    \item métricas por configuração e divisão;
-    \item probabilidade, previsão, alvo, data e grupo de cada evento validado.
-\end{itemize}
-
-Também é criado
-\path{resultados/treinamento/configuracao_selecionada.json}, que registra o
-hash e a execução de cada base, a assinatura metodológica, a lista e a
-assinatura dos atributos, a semente, as quatro views consultadas, o modelo, os
-hiperparâmetros, o limiar e o resumo das validações. O JSON é o contrato
-consumido pela avaliação final. As saídas da
-seleção são escritas primeiro em arquivos temporários e somente substituem os
-destinos depois da validação de integridade do SQLite. Como a seleção pertence
-ao desenvolvimento, o serviço permite sua reconstrução explícita.
-
 \subsubsection{Ajuste e avaliação final isolada}
 
-Antes da avaliação oficial, o segundo programa verifica se o JSON corresponde
-ao formato esperado, se declara não ter consultado o teste e se lista
-exatamente as quatro views de desenvolvimento. O código, a família e os
-hiperparâmetros devem coincidir com uma das configurações implementadas. Em
-seguida, o programa exige uma base marcada como contexto \texttt{final} e
-compara sua assinatura metodológica, sua lista de atributos e a assinatura dos
-atributos com aquelas congeladas durante a seleção.
+Concluída a seleção nas duas validações, são congelados o modelo, os
+hiperparâmetros, o limiar e a semente. Antes do ajuste final, confere-se a
+compatibilidade metodológica entre a seleção e a base do contexto final,
+incluindo a lista de preditores. O teste não participa dessas escolhas.
 
 Somente após essas verificações a configuração escolhida é ajustada em
 \texttt{treino\_final}, que contém o desenvolvimento disponível até 31 de
@@ -1581,44 +1125,109 @@ compartilhados são verificadas novamente. O modelo, os hiperparâmetros, o
 pré-processamento e o limiar permanecem fixos durante a avaliação entre 1º de
 novembro de 2025 e 31 de outubro de 2026.
 
-A avaliação produz
-\path{resultados/treinamento/avaliacao_final.sqlite}, com métricas, previsões e
-importâncias absolutas quando o estimador fornece coeficientes ou importância
-de atributos. Também serializa o pipeline ajustado em
-\path{resultados/treinamento/modelo_final.pkl}, acompanhado pelos hashes, pela
-configuração e pela versão do scikit-learn. O formato serializado deve ser
-reaberto no mesmo ambiente de dependências ou em ambiente compatível.
+Os gráficos são produzidos a partir das métricas e previsões já salvas,
+sem retreinar modelos ou escolher outro limiar após observar o teste.
+O procedimento operacional e as proteções contra sobrescrita são
+documentados no Apêndice~\ref{ap:implementacao}.
 
-Por padrão, a avaliação final recusa sobrescrever tanto o banco quanto o modelo
-serializado. O serviço do Docker Compose não ativa a opção de sobrescrita.
-Essa proteção reduz repetições acidentais, embora uma repetição consciente
-continue possível por opção explícita ou por outro caminho de saída. O hash do
-JSON efetivamente usado é registrado para permitir auditoria posterior.
+\subsection{Método de previsão de alta volatilidade}
 
-O \texttt{pipeline-avaliacao-final} copia e verifica o hash do JSON congelado,
-usa um diretório novo e somente abre o teste depois que a cadeia final, a base e
-o ajuste do modelo terminam. Seu manifesto registra explicitamente que o teste
-final foi consultado, além dos parâmetros e hashes dos artefatos.
+\label{sec:metodo-volatilidade}
 
-Os gráficos e resumos desta análise são produzidos por um script Python a
-partir das previsões e métricas já salvas. Esse procedimento permite regenerar
-as figuras sem retreinar modelos nem alterar o limiar. A curva do teste é
-usada exclusivamente para descrever o resultado da configuração congelada.
+Essa análise utiliza as séries temporais, sem exigir relações significativas
+de Granger. Para cada produto e entreposto, define-se alta volatilidade quando
+a magnitude conjunta dos cinco retornos futuros supera o percentil 90 dos
+alvos completos do treino daquela série. A magnitude é calculada como a raiz
+da soma dos quadrados desses retornos. Exigem-se os cinco retornos realmente
+observados dentro de um mesmo segmento, sem atravessar a fronteira temporal.
 
-% ==========================================
-% RESULTADOS
-% ==========================================
+Uma série somente é incluída quando possui pelo menos 100 alvos completos de
+treino e as duas classes. Os limites são específicos por série, mas cada
+classificador é ajustado globalmente com as amostras das séries elegíveis.
+Os atributos incluem produto, mercado, calendário, retorno atual e absoluto,
+defasagens de 1, 2, 3 e 5 datas e medidas históricas de volatilidade, média e
+cobertura em janelas de 5, 10 e 20 datas. Imputação, padronização e codificação
+categórica são aprendidas somente no treino.
+
+Foram comparados regressão logística, Random Forest e Gradient Boosting,
+além de referências de prevalência e persistência. Na persistência, a
+volatilidade histórica de cinco datas é comparada ao limite da série.
+O limiar de classificação permanece fixo em 0,5; não se aplica a essa análise
+a busca de limiares do Dominó. As duas validações usam treino em 2022--2023 e
+avaliação em 2024, depois treino em 2022--2024 e avaliação de janeiro a outubro
+de 2025.
+
+Posteriormente, uma análise suplementar reutilizou novembro de 2025 a outubro
+de 2026, com treino até outubro de 2025. Nela foram mantidos a regressão
+logística de interesse e os dois baselines, sem seleção pela janela
+reutilizada. Esse procedimento é explicitamente pós-hoc e não constitui
+um teste independente. Sua cobertura e desempenho estão na
+Seção~\ref{sec:resultados-volatilidade}.
+
+\subsection{Ambiente computacional e reprodutibilidade}
+
+O fluxo foi implementado em Python e executado em contêiner Docker, com
+dependências fixadas. O Docker Compose organiza as etapas, e o guia operacional
+descreve sua execução. O banco bruto é preservado e cada etapa publica uma
+saída derivada após verificações de integridade e procedência.
+
+No Dominó, o desenvolvimento e o teste oficial são executados separadamente:
+a seleção utiliza somente as duas validações e a avaliação final consome uma
+configuração previamente congelada. Assinaturas metodológicas e registros de
+origem impedem a combinação silenciosa de bases incompatíveis. As regras
+temporais são descritas na Seção~\ref{sec:treinamento-domino}, e os detalhes
+técnicos, o histórico das reproduções e as verificações de software estão no
+Apêndice~\ref{ap:implementacao}.
 
 \section{Resultados}
 
-\subsection{Verificação do corte analítico do pré-processamento}
+\subsection{Base resultante do pré-processamento}
 
-A conferência utilizou o mesmo retrato bruto e o mesmo corte de treino do
-contexto final, sem alterar os critérios de conversão ou de detecção de
-\textit{outliers}. Das 2.321.114 cotações preparadas antes do corte, 465.528
-foram retiradas da tabela principal, restando 1.855.586. A
-Tabela~\ref{tab:corte-analitico} apresenta os motivos; cada registro recebe
-um único motivo de exclusão.
+\label{sec:resultados-base}
+
+A reprodução final documentada partiu de um retrato com 2.415.612 cotações.
+Após a seleção das coletas mais recentes e a consolidação de versões, foram
+obtidas 2.407.452 identidades. Após 86.338 exclusões de mapeamento, foram
+preparadas 2.321.114 cotações. Na verificação posterior da política de saída,
+465.528 registros sem uso na análise foram retirados da tabela principal,
+restando 1.855.586 cotações aptas em R\$/kg. A
+Tabela~\ref{tab:diagnostico} apresenta as quantidades em cada etapa.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Indicadores do pré-processamento e da conferência do corte analítico.}
+    \label{tab:diagnostico}
+    \small
+    \begin{tabular}{lr}
+        \toprule
+        \textbf{Indicador} & \textbf{Quantidade} \\
+        \midrule
+        Cotações no retrato do banco bruto & 2.415.612 \\
+        Linhas associadas às últimas coletas & 2.414.757 \\
+        Identidades consolidadas & 2.407.452 \\
+        Cotações excluídas por mapeamento insuficiente & 86.338 \\
+        Cotações preparadas antes do corte analítico & 2.321.114 \\
+        Cotações excluídas pelo corte analítico & 465.528 \\
+        Cotações mantidas na saída analítica em R\$/kg & 1.855.586 \\
+        Identidades com múltiplas versões antes do corte & 6.284 \\
+        Apresentações catalogadas & 1.951 \\
+        Conversões exatas mantidas & 1.850.056 \\
+        Conversões calculadas mantidas & 2.281 \\
+        Conversões inferidas mantidas & 3.249 \\
+        \textit{Outliers} preservados somente na auditoria & 624 \\
+        Regras de conversão inferida aplicadas & 13 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \footnotesize
+    Fonte: resumos do contexto final da reprodução e da conferência do corte
+    analítico, sobre o mesmo retrato bruto e com referências aprendidas até
+    31/10/2025.
+\end{table}
+
+A Tabela~\ref{tab:corte-analitico} detalha os motivos do corte posterior às
+tentativas de conversão; cada registro recebe um único motivo de exclusão.
 
 \begin{table}[htbp]
     \centering
@@ -1647,6 +1256,24 @@ preços mínimo, comum e máximo, pois seus limites tratados foram anulados e o
 preço comum utilizável foi aproveitado. Os 624 \textit{outliers} do resumo
 correspondem à auditoria, não a registros mantidos na tabela principal.
 
+Durante o tratamento, 13 regras foram aplicadas a 3.250 cotações; outras 11
+regras permaneceram apenas como candidatas por não atenderem a todos os
+critérios definidos. Após o corte analítico, 3.249 conversões inferidas
+permaneceram na tabela principal, pois uma cotação foi retirada como
+\textit{outlier}. Nenhuma conversão inferida participou do recorte de Granger
+documentado.
+
+Na reprodução final e na conferência do corte, as 86.338 exclusões de
+mapeamento foram compostas por 86.319
+registros sem unidade, 18 sem quantidade exata e um ambíguo. Essa
+distribuição é registrada para permitir que uma futura ampliação do parser
+seja avaliada pelo tipo de informação que ainda falta.
+
+Entre os 624 casos sinalizados no contexto final, 171 foram classificados
+como erro provável, 357 como inconsistência recorrente e 96 como extremo
+isolado. Essas contagens usam referências aprendidas exclusivamente até
+31 de outubro de 2025; cada validação aprende referências próprias.
+
 Granger foi repetido com a nova saída e os mesmos parâmetros. A comparação
 somente para leitura encontrou igualdade exata em todas as linhas das 12
 tabelas de dados e resultados, incluindo séries temporais, séries de pares,
@@ -1663,7 +1290,15 @@ da reprodução anterior; não se trata de uma nova avaliação preditiva
 independente nem de uma execução dos demais contextos de validação com a nova
 política.
 
-\subsection{Resultados do teste de Granger}
+\subsection{Relações de Granger e experimentos de robustez}
+
+\label{sec:resultados-granger}
+
+\subsubsection{Resultados do método principal}
+
+Na execução documentada, o recorte utilizou 175.160 cotações após
+desconsiderar 320 registros de fim de semana e produziu 63.163 pontos diários
+observados e 8.545 pontos preenchidos. Nenhuma cotação inferida entrou nesse recorte específico.
 
 A Tabela~\ref{tab:granger-resultados} resume a execução documentada. Dos 252
 pares candidatos, 134 atenderam ao mínimo de sobreposição e todos passaram
@@ -1696,10 +1331,10 @@ após a correção global.
 
     \par\smallskip
     \footnotesize
-    Fonte: banco \path{resultados/granger/granger.sqlite} da execução documentada.
+    Fonte: resultados de Granger no contexto final da execução documentada.
 \end{table}
 
-\subsection{Resultados dos experimentos de aperfeiçoamento do Granger}
+\subsubsection{Sensibilidade, condicionamento e assimetria}
 
 A sensibilidade do limite de lags foi avaliada com máximos de 5, 10, 15 e 20
 sobre a mesma amostra, reservada para 20 defasagens. Em 257 das 268 direções, o
@@ -1804,25 +1439,44 @@ mas PR-AUC piorou. Como nenhuma alternativa superou as três métricas nas duas
 validações e houve perda de 64,4\% das linhas no segundo período, a decisão foi
 manter o Granger bivariado.
 
-\subsection{Validação da implementação experimental}
+\subsubsection{Diagnóstico de regimes e inferência robusta}
 
-Uma bateria de 24 testes unitários de robustez dos lags, sensibilidade ao
-preenchimento, Granger condicional e estabilidade temporal foi aprovada em
-0,337 segundos depois da separação em \path{experimentos/granger/}. Ela cobre
-também o descarte seletivo dos bancos alternativos e valida os novos caminhos e
-importações. A execução condicional completa terminou em aproximadamente 23
-segundos. A estabilidade temporal processou dez janelas e uma etapa de
-agregação em 58,593 segundos, preservando 368~KB de resultados compactos e
-descartando os bancos intermediários. Outros quatro testes do Granger
-assimétrico, três do Efeito Dominó assimétrico e três da comparação de modelagem
-também foram aprovados. Os três testes do diagnóstico de regimes passaram em
-0,022 segundo e os cinco testes da inferência robusta em 0,017 segundo,
-e os cinco testes de montagem das séries em 0,164 segundo, totalizando 47
-testes registrados. A comparação completa da modelagem terminou em 172,597
-segundos. A comparação diária e semanal levou aproximadamente 44 segundos e o
-calendário operacional derivado da CEASA, aproximadamente 54 segundos.
+O
+diagnóstico de regimes encontrou heterocedasticidade em 35 de 84 direções na
+primeira validação e em 70 de 182 na segunda, além de caudas pesadas em 83 e
+182 direções. Embora nove quebras CUSUM e cinco configurações threshold viáveis
+tenham aparecido na segunda validação, nenhuma evidência equivalente ocorreu na
+primeira, e nenhuma configuração combinou $\Delta BIC \geq 6$ com melhora de
+RMSE e MAE nos dois períodos. Threshold VAR foi descartado.
 
-\subsection{Resultados da caracterização do Efeito Dominó}
+O experimento seguinte recalculou os testes conjuntos com covariâncias HAC de
+Newey--West segmentada e HC3, mantendo lags, coeficientes OLS, amostras e
+previsões do Granger bivariado. HAC reteve 10 relações na primeira validação e
+22 na segunda, contra 11 e 30 da inferência clássica. Nove relações HAC foram
+significativas nos dois períodos, elevando o Jaccard de 0,2812 para 0,3913.
+
+Uma relação, batata de Curitiba para Londrina, foi robusta nas altas por HAC nos
+dois períodos, mas não foi confirmada por HC3 na primeira validação
+($q=0,05753$). Como o limite de 0,05 e a confirmação pelos dois métodos foram
+definidos antes da execução, não se alterou o critério depois do resultado.
+Nenhuma relação avançou para o Efeito Dominó e a decisão foi manter a inferência
+clássica.
+
+\subsubsection{Frequência de agregação e calendário operacional}
+
+As alternativas de montagem das séries também foram comparadas sem consultar o
+teste final. A agregação semanal aumentou as relações significativas comuns de
+9 para 25 e o Jaccard de 0,2812 para 0,4545, mas não preservou nenhuma relação
+robusta nas duas validações. O calendário operacional derivado da CEASA elevou
+as relações comuns para 13 e o Jaccard para 0,3171, também sem robustez comum.
+Esses resultados encerraram a análise atual das séries e mantiveram a
+construção diária oficial.
+
+\subsection{Efeito Dominó}
+
+\label{sec:resultados-domino}
+
+\subsubsection{Eventos identificados e classificáveis}
 
 A Tabela~\ref{tab:efeito-domino-resultados} resume a execução documentada.
 Entre os 4.815 eventos classificáveis, 1.881 foram confirmados, correspondendo
@@ -1869,117 +1523,7 @@ frequência irregular de publicação com ausência de efeito, a avaliação com
 os cinco mínimos de cobertura descritos anteriormente e registra seus tamanhos
 de amostra e métricas separadamente.
 
-\subsection{Previsão de períodos de alta volatilidade}
-
-Para responder à terceira pergunta, foi treinado um classificador por série de produto e mercado para prever se a
-volatilidade dos cinco próximos retornos observados superaria o percentil 90
-calculado exclusivamente no treino. O experimento usa atributos disponíveis
-até a data prevista e limiar de decisão fixo em 0,5. A definição do alvo foi
-mantida nas duas validações temporais.
-
-A Tabela~\ref{tab:volatilidade-amostras} resume a cobertura. A primeira
-validação inclui 40 séries e a segunda 65; séries sem quantidade mínima de
-alvos completos ou sem as duas classes no treino foram excluídas.
-
-\begin{table}[htbp]
-    \centering
-    \caption{Cobertura do experimento de previsão de volatilidade.}
-    \label{tab:volatilidade-amostras}
-    \small
-    \begin{tabular}{lrrrr}
-        \toprule
-        \textbf{Recorte} & \textbf{Séries incluídas} &
-        \textbf{Excluídas} & \textbf{Amostras} & \textbf{Positivos (\%)} \\
-        \midrule
-        1: treino até 2023; teste em 2024 & 40 & 26 & 7.402 & 14,6 \\
-        2: treino até 2024; teste jan.--out. 2025 & 65 & 1 & 9.561 & 11,9 \\
-        Suplementar (reuso) & 65 & 1 & 6.989 & 12,1 \\
-        \bottomrule
-    \end{tabular}
-
-    \par\smallskip
-    \footnotesize
-    Fonte: bancos
-    \path{resultados/volatilidade-20261201/validacao_1/volatilidade.sqlite}
-    e
-    \path{resultados/volatilidade-20261201/validacao_2/volatilidade.sqlite};
-    análise suplementar:
-    \path{resultados/volatilidade-20261201/secundaria_reutilizada/volatilidade.sqlite}.
-\end{table}
-
-A Tabela~\ref{tab:volatilidade-metricas} compara as métricas de classificação.
-Em ambas as validações, a regressão logística obteve os maiores F1 e PR-AUC
-entre os modelos avaliados. Seu PR-AUC superou o baseline de prevalência em
-0,0966 na primeira validação e 0,1352 na segunda. O Random Forest teve MCC
-ligeiramente maior que a regressão logística na segunda validação (0,1484
-contra 0,1443).
-
-\begin{table}[htbp]
-    \centering
-    \caption{Métricas dos modelos para previsão de alta volatilidade.}
-    \label{tab:volatilidade-metricas}
-    \small
-    \begin{tabular}{llrrr}
-        \toprule
-        \textbf{Modelo} & \textbf{Recorte} & \textbf{PR-AUC} &
-        \textbf{F1} & \textbf{MCC} \\
-        \midrule
-        baseline\_prior & 1 & 0,1463 & 0,0000 & 0,0000 \\
-        baseline\_persistencia & 1 & 0,1764 & 0,1251 & 0,1637 \\
-        regressao\_logistica & 1 & 0,2429 & 0,2923 & 0,1228 \\
-        random\_forest & 1 & 0,2097 & 0,1797 & 0,0943 \\
-        gradient\_boosting & 1 & 0,2303 & 0,0163 & 0,0470 \\
-        baseline\_prior & 2 & 0,1191 & 0,0000 & 0,0000 \\
-        baseline\_persistencia & 2 & 0,1298 & 0,0577 & 0,0954 \\
-        regressao\_logistica & 2 & 0,2544 & 0,2725 & 0,1443 \\
-        random\_forest & 2 & 0,2269 & 0,2115 & 0,1484 \\
-        gradient\_boosting & 2 & 0,2279 & 0,0104 & 0,0256 \\
-        baseline\_prior & suplementar & 0,1213 & 0,0000 & 0,0000 \\
-        baseline\_persistencia & suplementar & 0,1382 & 0,0803 & 0,1213 \\
-        regressao\_logistica & suplementar & 0,1947 & 0,2413 & 0,0875 \\
-        \bottomrule
-    \end{tabular}
-
-    \par\smallskip
-    \footnotesize
-    Fonte: mesmos bancos indicados na Tabela~\ref{tab:volatilidade-amostras}.
-\end{table}
-
-Embora a regressão logística tenha apresentado sinal preditivo acima do
-baseline de prevalência em ambas as validações, sua precisão foi de apenas
-0,1989 e 0,1803, apesar da revocação de 0,5512 e 0,5575, respectivamente.
-Assim, com o limiar fixo em 0,5, o modelo encontra mais da metade dos períodos
-positivos, mas também gera muitos falsos positivos. Os resultados respondem
-positivamente à possibilidade de previsão nos recortes avaliados, mas a
-capacidade discriminativa ainda é moderada.
-
-Após a avaliação oficial do Efeito Dominó, foi executada uma análise
-suplementar de volatilidade na mesma janela, de novembro de 2025 a outubro de
-2026. A regressão logística foi mantida como modelo de interesse por apresentar
-o maior PR-AUC nas duas validações; nessa análise foram comparados somente esse
-modelo e os dois baselines, sem seleção ou ajuste usando a janela reutilizada.
-Foram avaliadas 6.989 amostras, das quais 848 (12,1\%) foram classificadas como
-alta volatilidade. O PR-AUC da regressão logística (0,1947) superou o baseline
-de prevalência (0,1213) e o de persistência (0,1382), mas ficou abaixo dos
-valores das duas validações (0,2429 e 0,2544). A precisão foi 0,1490 e a
-revocação 0,6333: houve 537 verdadeiros positivos e 3.066 falsos positivos.
-Além disso, o MCC (0,0875) ficou abaixo do baseline de persistência (0,1213).
-Portanto, o resultado sugere algum sinal preditivo, porém com muitos alertas
-falsos e desempenho mais fraco que nas validações; não sustenta uso operacional
-confiável nem prova que a volatilidade seja imprevisível.
-
-Essa análise é secundária e não independente: reutiliza um período já
-examinado na avaliação oficial do Efeito Dominó. O banco Granger daquela
-execução não estava disponível no ambiente, então a entrada foi reconstruída
-separadamente a partir do banco bruto local, com o corte de treino em
-31/10/2025. As saídas intermediárias e o resultado foram gravados em arquivos
-distintos; por isso, não se afirma que a entrada seja idêntica, byte a byte, à
-da execução oficial. As datas de previsão com alvo completo vão de 03/11/2025 a
-13/10/2026, pois cada rótulo exige cinco retornos observados futuros até o fim
-da janela. O resultado não foi usado para retreinar, alterar o limiar ou
-escolher outro modelo.
-
-\subsection{Distribuição temporal para a modelagem}
+\subsubsection{Distribuição temporal das amostras}
 
 A Tabela~\ref{tab:divisoes-modelagem} apresenta as amostras efetivamente
 entregues aos classificadores, após a purga das fronteiras. Cada validação
@@ -2025,7 +1569,7 @@ final e nenhum dos treinos ou validações, comparando produto, origem, destino
 e data do choque. Datas sem eventos elegíveis explicam a diferença entre os
 limites nominais do protocolo e os extremos observados nas views.
 
-\subsection{Resultado da seleção dos classificadores}
+\subsubsection{Seleção dos classificadores}
 
 O pipeline de desenvolvimento recalculou pré-processamento, Granger, Efeito
 Dominó e base de modelagem em cada divisão antes de ajustar os classificadores.
@@ -2081,7 +1625,7 @@ mais de uma métrica, sem substituir retrospectivamente o critério de seleção
     \label{fig:domino-temporal}
 \end{figure}
 
-\subsection{Avaliação final da previsão do Efeito Dominó}
+\subsubsection{Avaliação final da previsão}
 
 O ajuste final usou 3.880 eventos e a avaliação, 928,
 com 366 positivos e 562 negativos. Os critérios metodológicos foram os mesmos
@@ -2192,24 +1736,112 @@ a cada grupo, o F1 cai de 0,5912 para 0,5646 e a precisão de 0,4458 para
 intervalo de confiança, mas mostra que a conclusão de desempenho limitado
 permanece quando grupos com muitos destinos deixam de pesar mais.
 
-\subsubsection{Relação com a avaliação anterior}
+A avaliação apresentada é a reprodução de 1º de dezembro do resultado
+obtido anteriormente, não uma confirmação independente em outro período.
+O histórico das execuções está no Apêndice~\ref{ap:implementacao}.
 
-A reprodução confirmou, nas casas decimais apresentadas, as métricas da
-avaliação de 26 de novembro de 2026, documentada anteriormente.
-Ela usa um banco bruto atualizado e não é uma segunda confirmação independente,
-pois o período já havia sido examinado. As análises suplementares de
-volatilidade dos demais autores também reutilizam essa janela, como declarado
-na subseção correspondente. Nenhum desses resultados justifica reajustar o
-modelo usando o teste. A análise atual encerra a apresentação do resultado do
-Dominó; a investigação das causas do desempenho não é desenvolvida aqui.
+\clearpage
+\subsection{Previsão de alta volatilidade}
 
-% ==========================================
-% DISCUSSÃO
-% ==========================================
+\label{sec:resultados-volatilidade}
+
+A Tabela~\ref{tab:volatilidade-amostras} resume a cobertura. A primeira
+validação inclui 40 séries e a segunda 65; séries sem quantidade mínima de
+alvos completos ou sem as duas classes no treino foram excluídas.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Cobertura do experimento de previsão de volatilidade.}
+    \label{tab:volatilidade-amostras}
+    \small
+    \begin{tabular}{p{5.0cm}rrrr}
+        \toprule
+        \textbf{Recorte} & \textbf{Séries incluídas} &
+        \textbf{Excluídas} & \textbf{Amostras} & \textbf{Positivos (\%)} \\
+        \midrule
+        1: treino até 2023; validação em 2024 & 40 & 26 & 7.402 & 14,6 \\
+        2: treino até 2024; validação jan.--out. 2025 & 65 & 1 & 9.561 & 11,9 \\
+        Suplementar (reuso) & 65 & 1 & 6.989 & 12,1 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \footnotesize
+    Fonte: resultados das duas validações de volatilidade e da análise
+    suplementar na janela final reutilizada.
+\end{table}
+
+A Tabela~\ref{tab:volatilidade-metricas} compara as métricas de classificação.
+Em ambas as validações, a regressão logística obteve os maiores F1 e PR-AUC
+entre os modelos avaliados. Seu PR-AUC superou o baseline de prevalência em
+0,0966 na primeira validação e 0,1352 na segunda. O Random Forest teve MCC
+ligeiramente maior que a regressão logística na segunda validação (0,1484
+contra 0,1443).
+
+\begin{table}[htbp]
+    \centering
+    \caption{Métricas dos modelos para previsão de alta volatilidade.}
+    \label{tab:volatilidade-metricas}
+    \small
+    \begin{tabular}{llrrr}
+        \toprule
+        \textbf{Modelo} & \textbf{Recorte} & \textbf{PR-AUC} &
+        \textbf{F1} & \textbf{MCC} \\
+        \midrule
+        baseline\_prior & 1 & 0,1463 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & 1 & 0,1764 & 0,1251 & 0,1637 \\
+        regressao\_logistica & 1 & 0,2429 & 0,2923 & 0,1228 \\
+        random\_forest & 1 & 0,2097 & 0,1797 & 0,0943 \\
+        gradient\_boosting & 1 & 0,2303 & 0,0163 & 0,0470 \\
+        baseline\_prior & 2 & 0,1191 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & 2 & 0,1298 & 0,0577 & 0,0954 \\
+        regressao\_logistica & 2 & 0,2544 & 0,2725 & 0,1443 \\
+        random\_forest & 2 & 0,2269 & 0,2115 & 0,1484 \\
+        gradient\_boosting & 2 & 0,2279 & 0,0104 & 0,0256 \\
+        baseline\_prior & suplementar & 0,1213 & 0,0000 & 0,0000 \\
+        baseline\_persistencia & suplementar & 0,1382 & 0,0803 & 0,1213 \\
+        regressao\_logistica & suplementar & 0,1947 & 0,2413 & 0,0875 \\
+        \bottomrule
+    \end{tabular}
+
+    \par\smallskip
+    \footnotesize
+    Fonte: mesmos bancos indicados na Tabela~\ref{tab:volatilidade-amostras}.
+\end{table}
+
+Embora a regressão logística tenha apresentado sinal preditivo acima do
+baseline de prevalência em ambas as validações, sua precisão foi de apenas
+0,1989 e 0,1803, apesar da revocação de 0,5512 e 0,5575, respectivamente.
+Assim, com o limiar fixo em 0,5, o modelo encontra mais da metade dos períodos
+positivos, mas também gera muitos falsos positivos. Os resultados respondem
+positivamente à possibilidade de previsão nos recortes avaliados, mas a
+capacidade discriminativa ainda é moderada.
+
+Após a avaliação oficial do Efeito Dominó, foi executada uma análise
+suplementar de volatilidade na mesma janela, de novembro de 2025 a outubro de
+2026. A regressão logística foi mantida como modelo de interesse por apresentar
+o maior PR-AUC nas duas validações; nessa análise foram comparados somente esse
+modelo e os dois baselines, sem seleção ou ajuste usando a janela reutilizada.
+Foram avaliadas 6.989 amostras, das quais 848 (12,1\%) foram classificadas como
+alta volatilidade. O PR-AUC da regressão logística (0,1947) superou o baseline
+de prevalência (0,1213) e o de persistência (0,1382), mas ficou abaixo dos
+valores das duas validações (0,2429 e 0,2544). A precisão foi 0,1490 e a
+revocação 0,6333: houve 537 verdadeiros positivos e 3.066 falsos positivos.
+Além disso, o MCC (0,0875) ficou abaixo do baseline de persistência (0,1213).
+Portanto, o resultado sugere algum sinal preditivo, porém com muitos alertas
+falsos e desempenho mais fraco que nas validações; não sustenta uso operacional
+confiável nem prova que a volatilidade seja imprevisível.
+
+A análise suplementar é secundária e não independente. Sua entrada foi
+reconstruída separadamente, sem afirmação de identidade com a execução oficial
+do Dominó. As datas de previsão com alvo completo vão de 03/11/2025 a
+13/10/2026, pois cada rótulo exige cinco retornos futuros observados até o fim
+da janela. O resultado não foi usado para reajustar o modelo ou o limiar.
+Os detalhes dessa reconstrução estão no Apêndice~\ref{ap:implementacao}.
 
 \section{Discussão}
 
-\subsection{Interpretação das relações temporais}
+\subsection{Interpretação dos resultados}
 
 Os resultados mostram, no recorte analisado, evidências de influência temporal
 entre determinados entrepostos. Tomate, batata e morango concentraram,
@@ -2226,7 +1858,15 @@ expansivas produziram relações com ganho preditivo consistente nas duas
 validações. Uma rede menor não é necessariamente pior; nesse caso, porém, ainda
 faltou evidência de que o filtro forneça entradas mais úteis ao Efeito Dominó.
 
-\subsection{Suficiência e dependência das observações}
+A previsão do Dominó apresentou algum poder de ordenação dos eventos,
+mas a alta revocação veio acompanhada de muitos falsos alertas. A previsão
+de alta volatilidade também superou a referência de prevalência em AP, sem
+alcançar precisão suficiente para sustentar um uso operacional confiável.
+Essas conclusões são restritas aos recortes avaliados e não demonstram
+ausência de transmissão de preços ou impossibilidade de previsão.
+
+\subsection{Limitações dos dados e das escolhas metodológicas}
+\label{sec:limitacoes}
 
 O recorte efetivo reúne 3.880 eventos no treino final e justificou a comparação
 inicial de classificadores tabulares sob um modelo global. A materialização das
@@ -2244,23 +1884,27 @@ avaliação. A implementação do treinamento já calcula métricas complementar
 nas quais cada grupo possui o mesmo peso total. Essa análise permanece como
 diagnóstico de sensibilidade e não substitui a métrica principal de seleção.
 
-\subsection{Limitações e próxima etapa}
+O descarte de todos os valores sinalizados como \textit{outliers} é uma
+escolha operacional baseada em limites heurísticos, e não uma identificação
+comprovada de erros. Extremos econômicos reais podem ser retirados, inclusive
+movimentos relevantes à investigação de choques de preços. A igualdade obtida
+na conferência do corte mostra apenas que antecipar esse descarte não alterou
+Granger no contexto comparado; não valida os limites escolhidos nem demonstra
+ausência de impacto da filtragem original.
 
-A decisão de preservar cotações de fim de semana no pré-processamento e
-desconsiderá-las somente nas séries temporais é provisória. Depois da análise
-dos demais efeitos, essa regra será reavaliada considerando as necessidades de
-todas as etapas. Até essa revisão, os registros não serão excluídos da base
-pré-processada, pois podem ser válidos para outras análises. Um calendário
-operacional por mercado, inferido exclusivamente das cotações da CEASA, já foi
-avaliado para evitar inserir feriados e fechamentos na linha temporal. Ele
-melhorou parcialmente a estabilidade, mas não produziu relações robustas nas
-duas validações e, por isso, não substituiu o calendário oficial.
+A cesta de produtos é fixa e sua auditoria foi retrospectiva. A existência de
+outros candidatos com cobertura suficiente impede tratar os 12 produtos como
+a única seleção possível ou como amostra representativa de todos os mercados.
+
+O calendário considera datas de segunda a sexta, sem uma lista de feriados.
+Preservar cotações de fim de semana no pré-processamento permite outras
+análises, mas desconsiderá-las nas séries delimita o alcance dos resultados.
+As alternativas de calendário e frequência avaliadas não substituíram a
+construção diária adotada.
 
 A avaliação final mediu a capacidade de prever a propagação entre relações
 previamente selecionadas por Granger. Ela não demonstra, por si só, que o
-mesmo desempenho se estende a pares sem relação significativa. Será necessário
-comparar posteriormente os resultados com um controle formado por relações não
-significativas ou datas embaralhadas.
+mesmo desempenho se estende a pares sem relação significativa. Essa comparação de controle não foi executada.
 
 As duas validações internas avaliaram o pipeline de ponta a ponta. Em cada
 divisão, o pré-processamento aprende suas referências somente no treino,
@@ -2272,100 +1916,472 @@ suplementar de volatilidade reutilizou posteriormente as datas de novembro de
 2025 a outubro de 2026; por isso, não constitui uma avaliação independente e
 não deve orientar novos ajustes.
 
-As duas cadeias contextuais e a seleção dos classificadores foram concluídas.
-Os experimentos de robustez do Granger também foram executados, mas nenhum
-superou simultaneamente o método bivariado nas duas validações. A assimetria
-também foi avaliada de ponta a ponta e não produziu ganho consistente. O
-diagnóstico de regimes encontrou heterocedasticidade em 35 de 84 direções na
-primeira validação e em 70 de 182 na segunda, além de caudas pesadas em 83 e
-182 direções. Embora nove quebras CUSUM e cinco configurações threshold viáveis
-tenham aparecido na segunda validação, nenhuma evidência equivalente ocorreu na
-primeira, e nenhuma configuração combinou $\Delta BIC \geq 6$ com melhora de
-RMSE e MAE nos dois períodos. Threshold VAR foi descartado.
+As análises de cobertura e ponderação por grupo são diagnósticos de
+sensibilidade: não corrigem toda dependência temporal nem fornecem intervalos
+de confiança. Diferenças de métricas entre amostras com prevalências distintas
+não devem ser interpretadas isoladamente como melhoria dos modelos.
 
-O experimento seguinte recalculou os testes conjuntos com covariâncias HAC de
-Newey--West segmentada e HC3, mantendo lags, coeficientes OLS, amostras e
-previsões do Granger bivariado. HAC reteve 10 relações na primeira validação e
-22 na segunda, contra 11 e 30 da inferência clássica. Nove relações HAC foram
-significativas nos dois períodos, elevando o Jaccard de 0,2812 para 0,3913.
+\subsection{Trabalhos futuros}
 
-Uma relação, batata de Curitiba para Londrina, foi robusta nas altas por HAC nos
-dois períodos, mas não foi confirmada por HC3 na primeira validação
-($q=0,05753$). Como o limite de 0,05 e a confirmação pelos dois métodos foram
-definidos antes da execução, não se alterou o critério depois do resultado.
-Nenhuma relação avançou para o Efeito Dominó e a decisão foi manter a inferência
-clássica. Dados externos, reamostragem bootstrap, regularização e Granger neural
-permanecem fora do escopo atual.
+A investigação posterior pode examinar os casos suspeitos na fonte,
+avaliar a sensibilidade aos limites de filtragem e comparar relações
+significativas com controles sem significância ou datas embaralhadas.
+Também permanecem fora do escopo atual a integração de dados externos,
+a reamostragem bootstrap, a regularização e métodos neurais de Granger.
 
-As alternativas de montagem das séries também foram comparadas sem consultar o
-teste final. A agregação semanal aumentou as relações significativas comuns de
-9 para 25 e o Jaccard de 0,2812 para 0,4545, mas não preservou nenhuma relação
-robusta nas duas validações. O calendário operacional derivado da CEASA elevou
-as relações comuns para 13 e o Jaccard para 0,3171, também sem robustez comum.
-Esses resultados encerraram a análise atual das séries e mantiveram a
-construção diária oficial.
-
-% ==========================================
-% CONCLUSÃO
-% ==========================================
+Essas possibilidades não autorizam ajustar decisões usando o período final
+já examinado. Novas escolhas devem ser avaliadas no desenvolvimento e,
+quando necessário, em um novo período ainda não utilizado. A investigação
+das causas do desempenho limitado permanece para uma etapa posterior.
 
 \section{Conclusão}
 
-O trabalho estabeleceu uma cadeia reproduzível entre a coleta, o
-pré-processamento, as séries temporais, o Granger, o Efeito Dominó e a
-modelagem supervisionada. Na execução de referência, 62 direções permaneceram
-significativas após FDR, e 39,1\% dos 4.815 eventos classificáveis apresentaram
-resposta posterior no destino. Nas validações contextuais, a regressão
-logística selecionada alcançou F1 médio de 0,6115. Na avaliação final do
-Efeito Dominó, reproduzida em 1º de dezembro de 2026, obteve F1 de 0,5912,
-PR-AUC de 0,5808 e MCC de 0,1958.
+O trabalho estabeleceu uma cadeia reproduzível de preparação das cotações,
+construção de séries, análise de Granger e identificação e previsão do Efeito
+Dominó. No contexto final, 62 direções permaneceram significativas após FDR,
+e 39,1\% dos 4.815 eventos classificáveis apresentaram resposta no destino.
+Esses resultados indicam precedência temporal preditiva, não comprovação de
+causalidade econômica direta.
 
-Para a previsão da propagação, o desempenho foi limitado: o modelo detectou
-321 dos 366 positivos, mas gerou 399 falsos alertas. A precisão de 44,6\%, o
-MCC de 0,1958 e o ganho de apenas 0,0255 em F1 sobre prever sempre positivo
-não sustentam tratar a configuração como um sistema confiável de alerta.
-A AP acima da prevalência evidencia algum poder de ordenação, mas não basta
-para caracterizar um bom resultado operacional no limiar avaliado. Essa
-conclusão é restrita aos eventos elegíveis das relações selecionadas e ao
-período observado; não demonstra ausência de transmissão de preços nem
-impossibilidade de previsão. As causas do desempenho permanecem para análise
-posterior, sem novos ajustes orientados pelo teste.
+A regressão logística selecionada nas duas validações alcançou F1 médio de
+0,6115. Na avaliação final, com 928 eventos, obteve F1 de 0,5912, AP de 0,5808
+e MCC de 0,1958. Foram detectados 321 dos 366 positivos, mas ocorreram 399
+falsos alertas. A precisão de 44,6\% e o ganho de apenas 0,0255 em F1 sobre
+prever sempre positivo mostram desempenho limitado para alertas confiáveis,
+apesar do sinal preditivo presente nas probabilidades.
 
-A terceira pergunta foi avaliada nas duas validações e em uma análise
-suplementar não independente na janela final reutilizada. A regressão logística
-superou os baselines em PR-AUC nos três recortes, mas a precisão caiu para
-0,149 na janela suplementar, com 3.066 falsos positivos para 537 verdadeiros
-positivos; o MCC também ficou abaixo do baseline de persistência. O conjunto
-sugere sinal preditivo limitado, mas insuficiente para uso operacional
-confiável. Como a janela suplementar já havia sido examinada no Efeito Dominó
-e sua cadeia de entrada foi reconstruída separadamente, ela não é uma
-confirmação independente nem permite concluir que a volatilidade seja
-imprevisível em outros períodos.
+Na previsão de alta volatilidade, a regressão logística superou referências
+em AP nas validações, mas também apresentou baixa precisão. A análise
+suplementar na janela final reutilizada manteve essa limitação, com precisão
+de 0,149 e 3.066 falsos positivos para 537 verdadeiros positivos; ela não
+constitui uma confirmação independente.
 
-As análises adicionais mostraram que o limite de dez lags é suficiente no
-intervalo avaliado e que o preenchimento de três datas continua sendo a escolha
-mais adequada entre as alternativas comparadas. Diagnósticos residuais,
-previsão fora da amostra, condicionamento pelos demais mercados e estabilidade
-temporal revelaram, entretanto, que significância estatística não garante ganho
-preditivo recorrente. Por isso, essas extensões permanecem como evidência
-experimental e não alteram a entrada atual do Efeito Dominó.
-
-O experimento assimétrico encontrou duas relações de batata robustas nas altas,
-mas perdeu cobertura e não melhorou simultaneamente F1, PR-AUC e MCC nas duas
-validações. O método bivariado foi mantido. O diagnóstico subsequente não
-sustentou Threshold VAR, mas confirmou heterocedasticidade e caudas pesadas em
-parte relevante das direções. A comparação entre a inferência HAC segmentada, a
-clássica e a sensibilidade HC3 também foi concluída: HAC aumentou a estabilidade,
-mas nenhuma relação cumpriu o critério completo de avanço. A investigação
-das séries semanais e do calendário operacional também não produziu relações
-robustas comuns às duas validações. A investigação metodológica atual do
-Granger e das séries foi encerrada, e o método diário bivariado clássico foi
-congelado. A reprodução final do Efeito Dominó encerra esse escopo com a
-apresentação do desempenho e de suas limitações. As demais frentes do trabalho
-mantêm suas análises próprias; o período de novembro de 2025 a outubro de
-2026 não deve orientar nova seleção metodológica.
+Os experimentos de robustez não forneceram evidência consistente para
+substituir o Granger diário bivariado clássico. Os resultados permanecem
+restritos ao recorte, às regras de filtragem e aos períodos observados.
+A reprodução final documenta o desempenho da configuração congelada, sem
+sustentar uso operacional nem excluir a possibilidade de melhores previsões
+em outros desenhos. As demais frentes do projeto mantêm suas análises próprias,
+e novos ajustes não devem ser orientados pelo teste já examinado.
 
 \clearpage
 \printbibliography[heading=bibintoc,title={Referências}]
+
+\clearpage
+\appendix
+
+\section{Detalhes técnicos e registros de verificação}
+\label{ap:implementacao}
+
+Este apêndice reúne informações operacionais de rastreabilidade e registros
+de execuções já realizadas. As verificações aqui relatadas não constituem
+novos experimentos ou novas avaliações independentes.
+
+\subsection{Histórico das execuções e da conferência}
+
+A configuração do Dominó foi avaliada em 26 de novembro de 2026 e reproduzida
+em 1º de dezembro com um banco bruto atualizado, mantendo o protocolo
+congelado. As métricas coincidiram nas casas decimais apresentadas; a
+reprodução não constitui uma segunda avaliação independente.
+
+Os bancos que produziram as métricas dos classificadores foram preservados.
+A conferência repetiu somente o pré-processamento e Granger, em saídas
+separadas, e comprovou a preservação dos dados e resultados desse contexto.
+Não houve novo treinamento ou teste final nessa verificação. Como o crawler
+pode continuar acrescentando cotações, outra execução pode produzir números
+diferentes se utilizar um retrato bruto mais recente.
+
+Essa política foi executada e verificada em saída separada. Ela não restringe
+a base aos produtos, mercados ou datas escolhidos para Granger e não elimina
+conversões calculadas ou inferidas que atendam aos requisitos. Os artefatos
+anteriores foram preservados. A política de saída e sua versão ficam
+registradas na nova execução, que possui assinatura metodológica distinta;
+a igualdade dos dados analíticos não autoriza misturar os novos bancos com
+seleções congeladas de outra assinatura.
+
+Na análise suplementar de volatilidade, a janela final já examinada foi
+reutilizada. Como o banco Granger daquela execução não estava disponível no
+ambiente, a entrada foi reconstruída separadamente a partir do banco bruto
+local, com corte de treino em 31/10/2025. As saídas intermediárias e o
+resultado foram gravados em arquivos distintos; não se afirma identidade
+entre essa entrada e a da execução oficial. As datas de previsão com alvo
+completo vão de 03/11/2025 a 13/10/2026. Esse resultado não foi usado para
+reajustar modelos, limiares ou critérios metodológicos.
+
+\subsection{Rastreabilidade do pré-processamento}
+
+O banco derivado não é uma cópia integral do banco do crawler. A seleção dos
+campos separa atributos da observação, informações necessárias para auditoria e
+estado operacional do coletor. As tabelas \texttt{backfill\_states} e
+\texttt{schema\_migrations} e campos como cursor, erro, caminho e hash do
+arquivo bruto e chaves internas de ocorrência permanecem somente no banco de
+origem. Eles descrevem o funcionamento da coleta, e não o preço, o produto, o
+mercado, a data ou a apresentação observada. Repeti-los na tabela analítica
+aumentaria a redundância e poderia confundi-los com variáveis econômicas.
+
+Por outro lado, são preservados o identificador e as datas da coleta, os
+identificadores e nomes das dimensões, os textos originais do produto e da
+apresentação e os campos do complemento PROHORT. Esses dados permitem localizar
+a proveniência, interpretar a unidade original e distinguir informações diretas
+daquelas incorporadas pelo complemento. Portanto, os metadados operacionais
+não foram apagados: apenas permanecem na fonte, que continua sendo a camada de
+auditoria integral.
+
+A tabela \texttt{cotacao\_proveniencias} também não é copiada linha a linha.
+Como uma cotação pode estar ligada a mais de uma coleta, uma junção direta
+multiplicaria observações. Ela é usada para selecionar a coleta mais recente e
+para confirmar a proveniência, sem transformar registros de rastreamento em
+novas cotações.
+
+Também foi tratada uma inconsistência textual específica na qual o sufixo de
+origem \texttt{PE} aparece concatenado à unidade de massa. Dessa forma,
+\texttt{Cx.20 KgPE} é interpretado como 20 kg com o sufixo PE, enquanto
+\texttt{Cx.23 a27KgPE} permanece como intervalo de 23 a 27 kg.
+
+O parser também reconhece intervalos com hífen antes da unidade, como
+\texttt{Cx.17a18-Kg}, preserva pesos totais explícitos quando o texto contém
+um intervalo independente de itens e identifica contagens explícitas de
+unidades ou vasos mesmo quando não existe unidade estruturada na fonte.
+
+Após as tentativas de interpretação, cotações que permanecem com os status
+\path{sem_unidade}, \path{sem_quantidade_exata} ou \path{ambigua} não são
+gravadas na tabela final. As quantidades excluídas por cada motivo são
+registradas em \texttt{resumo\_preprocessamento}. As próprias linhas ficam
+disponíveis em \texttt{cotacoes\_excluidas\_mapeamento}, além de continuarem
+preservadas no banco bruto.
+
+O banco derivado contém a tabela principal
+\path{cotacoes_preprocessadas}, as visões \path{cotacoes_analiticas} e
+\path{cotacoes_analiticas_principais}, as tabelas auditáveis de exclusões por
+mapeamento e por inadequação analítica, o
+catálogo de apresentações, as regras de conversão, as classificações de
+\textit{outliers}, o resumo e os parâmetros da execução.
+
+Ao final, são verificadas a integridade interna do SQLite, a unicidade das
+identidades, a consistência dos marcadores, a cobertura do catálogo e a
+igualdade entre as quantidades consolidadas, gravadas e excluídas. A validação
+também confere a cobertura e as referências da auditoria, a ausência de
+sobreposição entre registros mantidos e excluídos e a ausência de cotações
+incompatíveis com a política na tabela principal. Essas verificações foram
+concluídas na execução de conferência. As visões de conversões pendentes
+permanecem disponíveis por compatibilidade, mas a tabela principal não contém
+cotações pendentes de aproveitamento.
+
+A base pré-processada não é limitada ao recorte de produtos, entrepostos e
+período do estudo. Sua delimitação está descrita na construção das séries
+temporais, no corpo principal do artigo.
+
+\subsection{Auditoria e armazenamento dos resultados de Granger}
+
+O banco de Granger registra o caminho, o tamanho e o hash SHA-256 do banco
+pré-processado, o identificador da execução de origem e todos os parâmetros do
+recorte. Também preserva as séries, os pares rejeitados e seus motivos, os
+diagnósticos de estacionariedade, os resultados de todos os lags e os
+coeficientes do modelo escolhido.
+
+Antes da substituição do arquivo anterior, são verificadas a integridade do
+SQLite e suas chaves estrangeiras, a aplicação do limite mínimo de cobertura,
+a presença das duas direções para cada par elegível, os dez resultados de lag
+para cada direção testada, a seleção de um lag entre 1 e 10 e a permanência dos
+valores $q$ no intervalo de zero a um. Essas verificações confirmam a coerência
+interna do artefato, mas não transformam associação temporal em causalidade
+econômica.
+
+Antes dessa seleção, o programa exige que o banco pré-processado tenha uma
+execução concluída e que o corte temporal usado nas conversões inferidas e nas
+referências de outliers seja igual ao fim do treino. Quando a origem bruta ainda
+está disponível, ela também não
+pode ser mais recente que o banco derivado. A etapa é interrompida se um dos
+sete mercados estiver ausente ou associado a mais de uma CEASA ou UF. Essas
+regras impedem a combinação de dados novos com conversões antigas, o uso de
+informação futura e a junção de mercados ambíguos.
+
+Os executores e comparadores desses estudos estão isolados em
+\path{experimentos/granger/}. Eles preservam a reprodução dos resultados, mas
+não integram o \texttt{pipeline-completo} nem são executados pelo fluxo
+principal.
+
+Os bancos dos limites de preenchimento 0 e 1 são descartados somente depois da
+comparação bem-sucedida; caminho, tamanho e hash permanecem no manifesto. Os
+dois bancos com limite 3 e os relatórios compactos são preservados porque
+alimentam os experimentos condicional e temporal. Os bancos intermediários de
+cada janela temporal também são descartados depois da agregação.
+
+\subsection{Bancos de eventos, seleção e teste final}
+
+A caracterização foi gravada em
+\path{resultados/efeitos/domino/efeito_domino.sqlite}, sem modificar os bancos
+anteriores. A execução pode ser feita isoladamente ou pelo pipeline completo,
+que executa pré-processamento, Granger, caracterização e construção da base de
+modelagem em sequência para cada contexto de desenvolvimento.
+
+O banco registra o caminho e o hash SHA-256 do banco de Granger, o identificador
+da execução de origem, as relações recebidas e os parâmetros usados. Antes de
+substituir a saída anterior, o processo verifica a integridade do SQLite, a
+correspondência entre o resumo e as quantidades de choques, eventos
+classificáveis, confirmações e não confirmações, além de exigir que todo rótulo
+1 tenha status \texttt{confirmado} e todo rótulo 0 tenha status
+\texttt{nao\_confirmado}.
+
+A nova etapa produz uma base derivada por contexto temporal, destinada ao
+treinamento e à avaliação dos classificadores. Cada execução recebe uma cadeia
+própria de pré-processamento, Granger e Efeito Dominó e declara se representa
+\texttt{validacao\_1}, \texttt{validacao\_2} ou \texttt{final}. Antes de
+construir qualquer linha, verifica se as três execuções estão concluídas,
+calcula seus hashes SHA-256 e confere a cadeia de procedência: o hash do
+pré-processamento deve ser o registrado pelo Granger, e o hash do Granger deve
+ser o registrado pelo Efeito Dominó. Os identificadores das execuções também
+devem coincidir.
+
+O contexto é aceito somente quando o início das séries, o corte do treino e o
+fim da avaliação coincidem com as fronteiras metodológicas fixadas. O banco
+registra ainda uma assinatura calculada a partir dos parâmetros das três
+etapas, das regras dos atributos e do catálogo completo. Assim, bases de
+períodos diferentes podem ser comparadas sem exigir arquivos idênticos.
+
+O banco também contém \texttt{catalogo\_atributos}, que registra para cada
+coluna seu papel, tipo, origem, regra de construção e se pode entrar no modelo;
+\texttt{fontes\_dados}, com caminho, hash, execução e versão de cada entrada;
+\texttt{particoes\_modelagem}, com o papel temporal de cada evento; e
+\texttt{resumo\_modelagem}, com as contagens da execução. O arquivo é construído
+em um SQLite temporário, validado por integridade e coerência das contagens e
+somente então substitui a saída anterior.
+
+O esquema admite três pares de views específicas:
+
+\begin{itemize}
+    \item \texttt{treino\_validacao\_1} e \texttt{validacao\_1};
+    \item \texttt{treino\_validacao\_2} e \texttt{validacao\_2};
+    \item \texttt{treino\_final} e \texttt{teste\_final}.
+\end{itemize}
+
+Cada banco contextual popula somente o par correspondente e contém apenas
+eventos classificáveis que passaram pela regra temporal.
+
+Essas views constituem o contrato entre a construção da base e o treinamento.
+O programa de seleção recebe dois bancos e somente as quatro views de
+desenvolvimento. As duas views finais pertencem a um terceiro banco, consumido
+por outro programa, executado por um comando
+separado, para reduzir o risco de consulta acidental ao teste oficial.
+
+A implementação foi dividida em dois comandos:
+
+\begin{enumerate}
+    \item \texttt{validacao-modelos}, responsável por ajustar e comparar as
+    configurações somente nas duas divisões de desenvolvimento;
+    \item \texttt{avaliacao-final}, responsável por reajustar a configuração
+    escolhida em todo o treino final e somente depois consultar o teste oficial.
+\end{enumerate}
+
+O orquestrador \texttt{pipeline-completo} reconstrói separadamente as cadeias
+das duas validações e executa apenas a seleção dos modelos. Seu manifesto
+registra que o teste final não foi incluído. A avaliação oficial pertence ao
+orquestrador distinto \texttt{pipeline-avaliacao-final}, que exige o caminho de
+um JSON de seleção previamente congelado, reconstrói somente o contexto final e
+preserva seus resultados em outro diretório versionado.
+
+\subsubsection{Validação da entrada}
+
+Antes de ajustar modelos, o programa exige duas execuções de modelagem com
+status \texttt{concluida}: uma para cada validação. Os contextos, as assinaturas
+metodológicas e os catálogos de atributos devem coincidir com o protocolo. Cada
+view deve ser não vazia, possuir todas as colunas registradas, conter somente
+alvos 0 e 1, apresentar as duas classes e não ter identificadores de evento
+duplicados. Em cada divisão, a maior data do treino deve ser anterior à menor
+data da validação e nenhum identificador pode aparecer nos dois lados.
+
+Essas verificações não substituem a regra de construção das partições, mas
+impedem que uma base incompleta ou uma alteração acidental das views seja
+aceita silenciosamente pelo treinamento. Os hashes SHA-256 das bases e os
+identificadores de suas execuções são registrados junto dos resultados.
+
+\subsubsection{Saídas e rastreabilidade da seleção}
+
+A seleção grava \path{resultados/treinamento/validacao.sqlite}. O banco contém:
+
+\begin{itemize}
+    \item identificação da execução, hashes e caminhos das duas bases,
+    assinatura metodológica, semente, critério de seleção e a declaração de
+    que o teste final não foi consultado;
+    \item catálogo das 25 configurações e indicação da selecionada;
+    \item limiar e resumo médio de cada configuração;
+    \item métricas por configuração e divisão;
+    \item probabilidade, previsão, alvo, data e grupo de cada evento validado.
+\end{itemize}
+
+Também é criado
+\path{resultados/treinamento/configuracao_selecionada.json}, que registra o
+hash e a execução de cada base, a assinatura metodológica, a lista e a
+assinatura dos atributos, a semente, as quatro views consultadas, o modelo, os
+hiperparâmetros, o limiar e o resumo das validações. O JSON é o contrato
+consumido pela avaliação final. As saídas da
+seleção são escritas primeiro em arquivos temporários e somente substituem os
+destinos depois da validação de integridade do SQLite. Como a seleção pertence
+ao desenvolvimento, o serviço permite sua reconstrução explícita.
+
+Antes da avaliação oficial, o segundo programa verifica se o JSON corresponde
+ao formato esperado, se declara não ter consultado o teste e se lista
+exatamente as quatro views de desenvolvimento. O código, a família e os
+hiperparâmetros devem coincidir com uma das configurações implementadas. Em
+seguida, o programa exige uma base marcada como contexto \texttt{final} e
+compara sua assinatura metodológica, sua lista de atributos e a assinatura dos
+atributos com aquelas congeladas durante a seleção.
+
+Somente após essas verificações a configuração escolhida é ajustada em
+\texttt{treino\_final}, que contém o desenvolvimento disponível até 31 de
+outubro de 2025. O programa conclui esse ajuste antes de ler
+\texttt{teste\_final}. A ordem temporal e a ausência de identificadores
+compartilhados são verificadas novamente. O modelo, os hiperparâmetros, o
+pré-processamento e o limiar permanecem fixos durante a avaliação entre 1º de
+novembro de 2025 e 31 de outubro de 2026.
+
+A avaliação produz
+\path{resultados/treinamento/avaliacao_final.sqlite}, com métricas, previsões e
+importâncias absolutas quando o estimador fornece coeficientes ou importância
+de atributos. Também serializa o pipeline ajustado em
+\path{resultados/treinamento/modelo_final.pkl}, acompanhado pelos hashes, pela
+configuração e pela versão do scikit-learn. O formato serializado deve ser
+reaberto no mesmo ambiente de dependências ou em ambiente compatível.
+
+Por padrão, a avaliação final recusa sobrescrever tanto o banco quanto o modelo
+serializado. O serviço do Docker Compose não ativa a opção de sobrescrita.
+Essa proteção reduz repetições acidentais, embora uma repetição consciente
+continue possível por opção explícita ou por outro caminho de saída. O hash do
+JSON efetivamente usado é registrado para permitir auditoria posterior.
+
+O \texttt{pipeline-avaliacao-final} copia e verifica o hash do JSON congelado,
+usa um diretório novo e somente abre o teste depois que a cadeia final, a base e
+o ajuste do modelo terminam. Seu manifesto registra explicitamente que o teste
+final foi consultado, além dos parâmetros e hashes dos artefatos.
+
+Os gráficos e resumos desta análise são produzidos por um script Python a
+partir das previsões e métricas já salvas. Esse procedimento permite regenerar
+as figuras sem retreinar modelos nem alterar o limiar. A curva do teste é
+usada exclusivamente para descrever o resultado da configuração congelada.
+
+\subsection{Verificações da implementação experimental}
+
+Uma bateria de 24 testes unitários de robustez dos lags, sensibilidade ao
+preenchimento, Granger condicional e estabilidade temporal foi aprovada em
+0,337 segundos depois da separação em \path{experimentos/granger/}. Ela cobre
+também o descarte seletivo dos bancos alternativos e valida os novos caminhos e
+importações. A execução condicional completa terminou em aproximadamente 23
+segundos. A estabilidade temporal processou dez janelas e uma etapa de
+agregação em 58,593 segundos, preservando 368~KB de resultados compactos e
+descartando os bancos intermediários. Outros quatro testes do Granger
+assimétrico, três do Efeito Dominó assimétrico e três da comparação de modelagem
+também foram aprovados. Os três testes do diagnóstico de regimes passaram em
+0,022 segundo e os cinco testes da inferência robusta em 0,017 segundo,
+e os cinco testes de montagem das séries em 0,164 segundo, totalizando 47
+testes registrados. A comparação completa da modelagem terminou em 172,597
+segundos. A comparação diária e semanal levou aproximadamente 44 segundos e o
+calendário operacional derivado da CEASA, aproximadamente 54 segundos.
+
+\clearpage
+\section{Avaliação retrospectiva da cesta e prompt proposto}
+\label{ap:cesta}
+
+A avaliação descrita neste apêndice foi realizada após a definição da cesta
+e não constitui o procedimento original de seleção. O prompt aberto
+apresentado ao final não foi executado.
+
+\subsection{Auditoria de cobertura e avaliação retrospectiva}
+
+Os 12 produtos formam uma cesta fixada na exploração inicial: batata, tomate,
+cebola, cenoura, morango, beterraba, melão, pimentão verde, pimentão, batata-doce,
+banana-prata e quiabo. Para explicitar a pertinência desse recorte, a revisão
+do relatório incluiu uma auditoria de cobertura e uma avaliação assistida por
+um modelo de linguagem de grande escala (LLM). Essa avaliação é retrospectiva:
+foi realizada com a cesta já conhecida e os resultados do estudo concluídos,
+não constitui seleção independente nem recupera o procedimento original.
+
+A avaliação parte das cotações já preparadas para a construção das séries.
+As condições de validade, conversão dos preços e tratamento dos registros
+sinalizados são definidas no pré-processamento e na preparação dessa entrada;
+não constituem critérios adicionais de diferenciação entre os produtos.
+
+Os critérios específicos de avaliação da cesta foram:
+\begin{enumerate}
+    \item \textbf{Viabilidade temporal:} possuir ao menos um par de mercados
+    com 400 dias úteis realmente observados em comum no treinamento. Várias
+    cotações do mesmo mercado e dia contam como uma data após a agregação, e
+    preenchimentos de lacunas não contam para esse limite.
+    \item \textbf{Abrangência entre mercados:} examinar quantos mercados e
+    pares permitem comparações. Na cesta existente, cada produto participa de
+    seis a 15 pares elegíveis, envolvendo de quatro a seis mercados. Esses
+    intervalos descrevem a cobertura encontrada e não representam limiares
+    originalmente utilizados para definir os 12 produtos.
+    \item \textbf{Diversidade comercial:} contemplar conjuntamente raízes,
+    tubérculos e bulbos (batata, batata-doce, cebola, cenoura e beterraba),
+    hortaliças-fruto (tomate, pimentão, pimentão verde e quiabo) e frutas na
+    classificação comercial (banana-prata, melão e morango). Essa composição
+    permite comparar segmentos diferentes, sem pressupor cotas prévias ou
+    representatividade de todo o mercado hortigranjeiro.
+    \item \textbf{Identificação comercial:} distinguir produtos, variedades
+    e descrições incompletas, sem fundi-los automaticamente. Pimentão e
+    pimentão verde permanecem como chaves distintas, mas não são tratados como
+    espécies diferentes nem se presume ausência de sobreposição econômica.
+\end{enumerate}
+
+A auditoria consultou somente cotações entre 4 de janeiro de 2022 e 31 de
+outubro de 2025 nos sete entrepostos e encontrou 193 chaves textuais com pelo
+menos um par elegível, incluindo as 12 da cesta. O prompt fornecido à LLM
+solicitou avaliar esses indicadores e a diversidade dos grupos comerciais,
+considerar alternativas e explicitar limitações, sem usar resultados de
+Granger, rótulos de propagação ou desempenho dos classificadores. Os
+indicadores de cobertura foram preservados no material de apoio; os critérios
+e as conclusões dessa avaliação são apresentados nesta seção.
+
+A avaliação sustenta a viabilidade e a diversidade comercial da cesta como
+recorte exploratório, não sua exclusividade ou superioridade às alternativas.
+Há outros candidatos com cobertura suficiente, como maçã, manga, pepino e
+alho; as 193 chaves também incluem descrições incompletas e não equivalem
+necessariamente a 193 produtos comerciais distintos. A quantidade de cotações
+não foi interpretada como volume comercializado. A revisão não alterou a cesta,
+as relações utilizadas ou os resultados já obtidos.
+
+\subsection{Prompt proposto para avaliação aberta}
+
+Foi preparado também o prompt abaixo, sem indicação de nomes ou de uma
+quantidade de produtos. Essa consulta aberta ainda não foi executada e não é
+apresentada como origem da cesta analisada. A configuração indicada pelo autor
+para essa consulta é ChatGPT, modelo GPT-6.1 Sol, com raciocínio Ultra.
+
+\begin{quote}
+\small
+Você é um agente com acesso ao banco SQLite gerado pelo pré-processamento
+e ao código de construção das séries temporais.
+
+Analise o banco e recomende uma cesta de produtos adequada para investigar
+a transmissão temporal de preços entre os sete entrepostos do estudo.
+
+Utilize exclusivamente o período de treinamento, de 04/01/2022 a
+31/10/2025.
+
+Para todos os candidatos, examine:
+\begin{itemize}
+    \item quantidade de datas úteis realmente observadas;
+    \item presença em diferentes mercados;
+    \item sobreposição temporal entre os mercados;
+    \item quantidade de pares com pelo menos 400 dias úteis observados em comum;
+    \item disponibilidade de comparações intraestaduais e interestaduais.
+\end{itemize}
+
+Considere também a diversidade de grupos comerciais, evitando concentrar
+a análise em um único segmento. Examine possíveis descrições incompletas,
+sinônimos e sobreposições entre produtos e variedades.
+
+Não estabeleça previamente uma quantidade de produtos. Recomende uma
+cesta delimitada cuja composição possa ser justificada pelos dados
+e pelos objetivos da investigação.
+
+Apresente os produtos recomendados, seus indicadores e a justificativa
+da composição conjunta. Explique as escolhas diante das alternativas
+com cobertura suficiente.
+
+Não interprete quantidade de cotações como volume comercializado.
+Não utilize resultados de Granger, propagação ou classificadores.
+Consulte o banco somente para leitura e registre as consultas realizadas.
+\end{quote}
 
 \end{document}
