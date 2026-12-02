@@ -9,32 +9,36 @@ grupo "contrário".
 
 1. Carrega os retornos diários da tabela `series_temporais` do
    `granger.sqlite`.
-2. Extrai 9 características descritivas por série.
-3. Padroniza as features (`StandardScaler`) para que nenhuma domine pela escala.
-4. Aplica **K-Means** (número de clusters `k` configurável).
-5. Avalia a qualidade da separação pela **silhueta** e projeta em **PCA (2D)**
+2. **Remove os dias de retorno zero** (preço "grudento") antes de qualquer
+   cálculo.
+3. Extrai 6 características descritivas por série.
+4. Padroniza as features (`RobustScaler`, robusto a outliers) para que nenhuma
+   domine pela escala.
+5. Aplica **K-Means** (número de clusters `k` configurável; padrão `4`).
+6. Avalia a qualidade da separação pela **silhueta** e projeta em **PCA (2D)**
    para visualização.
-6. Grava o resultado em SQLite e imprime os perfis no terminal.
+7. Grava o resultado em SQLite e imprime os perfis no terminal.
 
 ## Features descritivas
 
 | Feature | Significado |
 |---|---|
-| `media` | retorno médio diário (tendência) |
-| `vol` | volatilidade (desvio-padrão dos retornos) |
+| `vol` | volatilidade (desvio-padrão dos retornos não nulos) |
 | `skew` | assimetria da distribuição (`> 0` = cauda à direita/saltos de alta; `< 0` = cauda à esquerda/saltos de baixa) |
-| `kurt` | curtose (caudas gordas) |
-| `razao_magnitude` | média das altas ÷ média (absoluta) das baixas |
+| `razao_magnitude` | mediana das altas ÷ mediana (absoluta) das baixas |
 | `razao_frequencia` | nº de altas ÷ nº de baixas |
 | `razao_duracao` | duração média das sequências de alta ÷ sequências de baixa |
 | `autocorr_1` | autocorrelação de ordem 1 (positiva = momentum; negativa = reversão à média) |
-| `n_obs` | nº de observações da série |
 
 As três assinaturas do Foguete e Pena são:
 
 - `razao_magnitude > 1` → a alta é maior que a baixa;
 - `razao_frequencia < 1` → há mais dias de baixa que de alta;
 - `razao_duracao < 1` → as sequências de baixa são mais longas que as de alta.
+
+> Os retornos são **winsorizados** (corte em 1%/99%) e os dias com retorno zero
+> são removidos antes do cálculo — caso contrário, o preço "grudento" das
+> CEASAs distorce skew, magnitude e duração.
 
 ## Algoritmo de mineração: K-Means
 
@@ -65,9 +69,10 @@ O valor reportado é a **média** sobre todas as séries.
 
 ## PCA (para o gráfico)
 
-O PCA (Análise de Componentes Principais) reduz as 9 features a **2 dimensões**
+O PCA (Análise de Componentes Principais) reduz as 6 features a **2 dimensões**
 que preservam o máximo de variância, permitindo visualizar os clusters em um
-gráfico 2D. As coordenadas (`pca_1`, `pca_2`) são salvas no SQLite.
+gráfico 2D. As coordenadas (`pca_1`, `pca_2`) são salvas no SQLite. Os pesos
+(loadings) de cada componente podem ser lidos para interpretar os eixos.
 
 ## Execução
 
@@ -78,16 +83,16 @@ docker compose run --rm --no-deps -T workspace \
   --k 5
 ```
 
-Parâmetros: `--k` (número de clusters) e `--min-obs` (mínimo de observações
-por série).
+Parâmetros: `--k` (número de clusters; padrão 4) e `--min-obs` (mínimo de
+observações por série). Recomenda-se comparar `--k 3`, `4` e `5` pela silhueta.
 
 ## Como interpretar
 
 Procure, na tabela de perfis, o cluster com as três assinaturas apontando para
 "foguete" (`razao_magnitude > 1`, `razao_frequencia < 1`, `razao_duracao < 1`),
-geralmente acompanhado de `skew` positivo. No `k=5`, esse é o **cluster 4**
-(dominado por batata), enquanto o **cluster 2** é o "contrário" (banana prata,
-com `skew` negativo).
+geralmente acompanhado de `skew` positivo. Em `k=5`, esse grupo reúne batata,
+pimentão e cenoura; o grupo "contrário" (banana prata, melão) tem `skew`
+negativo.
 
 ## Gráfico
 
@@ -96,6 +101,6 @@ Para gerar o gráfico PCA 2D colorido por cluster a partir do SQLite:
 ```bash
 docker compose run --rm --no-deps -T workspace \
   python efeitos/foguete_pena/clusterizacao/gerar_grafico_pca.py \
-  resultados/efeitos/foguete_pena/clusterizacao.sqlite \
-  --saida resultados/efeitos/foguete_pena/clusterizacao_pca.png
+  resultados/efeitos/foguete_pena/clusterizacao_final.sqlite \
+  --saida resultados/efeitos/foguete_pena/clusterizacao_pca_final.png
 ```
