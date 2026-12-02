@@ -1130,6 +1130,99 @@ sem retreinar modelos ou escolher outro limiar após observar o teste.
 O procedimento operacional e as proteções contra sobrescrita são
 documentados no Apêndice~\ref{ap:implementacao}.
 
+\subsection{Efeito Foguete e Pena}
+
+O efeito \emph{Foguete e Pena} (\emph{rockets and feathers}) descreve a
+assimetria na transmissão de preços: os preços sobem mais rápido e em
+intensidade maior do que descem, de modo que a alta se propaga com mais força
+do que a baixa \cite{bacon1991,peltzman2000}. Na literatura de transmissão
+assimétrica de preços, o fenômeno é tratado como a diferença sistemática entre
+a resposta a choques positivos e a resposta a choques negativos
+\cite{meyer2004}.
+
+A análise aqui realizada adota três assinaturas descritivas da assimetria:
+
+\begin{enumerate}
+    \item \textbf{Magnitude}: a alta média é maior que a baixa média. Define-se
+    $M^{+} = \operatorname{med}(r \mid r>0)$ e
+    $M^{-} = \operatorname{med}(|r| \mid r<0)$, com razão
+    $R_{m} = M^{+}/M^{-}$. A direção do efeito é $R_{m} > 1$;
+    \item \textbf{Frequência}: há mais dias de baixa que de alta. A razão é
+    $R_{f} = n^{+}/n^{-}$, e a direção do efeito é $R_{f} < 1$;
+    \item \textbf{Duração}: as sequências de baixa são mais longas que as de
+    alta. A razão é $R_{d} = \bar{d}^{+}/\bar{d}^{-}$, em que $\bar{d}^{+}$ e
+    $\bar{d}^{-}$ são os comprimentos médios das sequências de alta e de baixa;
+    a direção do efeito é $R_{d} < 1$.
+\end{enumerate}
+
+\subsubsection{Séries utilizadas e tratamento do preço grudento}
+
+As séries são as mesmas da análise de Granger, construídas na etapa de recorte e
+construção das séries temporais, com retorno logarítmico
+$r_{t} = \ln P_{t} - \ln P_{t-1}$. Um diagnóstico descritivo revelou que as
+cotações CEASA são \emph{grudentas}: a maioria dos dias não apresenta mudança de
+preço e, consequentemente, o retorno é nulo. Na mediana das séries do recorte,
+aproximadamente $75\%$ dos retornos são iguais a zero.
+
+Esse fato tem duas consequências metodológicas. Primeiro, os dias sem mudança de
+preço quebram artificialmente as sequências de alta e de baixa, comprimindo a
+assinatura de duração. Segundo, os zeros diluem estatísticas de dispersão e de
+assimetria, distorcendo a magnitude. Por isso, todos os cálculos de assinatura
+são feitos \emph{somente sobre os dias em que o preço efetivamente mudou}
+(retorno não nulo), após winsorização dos retornos em $1\%$ e $99\%$ para conter
+valores extremos. Séries com menos de $50$ retornos não nulos são consideradas
+insuficientes.
+
+\subsubsection{Testes estatísticos da assimetria individual}
+
+Para cada série, as três assinaturas são testadas separadamente:
+
+\begin{itemize}
+    \item \textbf{Magnitude}: teste de Mann--Whitney bilateral entre $|r|$ das
+    altas e $|r|$ das baixas, sem suposição de normalidade;
+    \item \textbf{Frequência}: teste binomial bilateral de $n^{+}$ contra
+    $n^{+}+n^{-}$, sob hipótese nula de equilíbrio entre altas e baixas
+    ($p=0{,}5$);
+    \item \textbf{Duração}: teste de sequências (\emph{runs test}) de
+    Wald--Wolfowitz sobre a sequência de sinais, que verifica se as altas e as
+    baixas alternam de forma aleatória ou formam sequências longas.
+\end{itemize}
+
+O nível de significância adotado é $\alpha = 0{,}05$. Uma série é classificada
+como \emph{foguete} quando as três assinaturas apontam na direção esperada e ao
+menos uma é significativa, ou quando duas assinaturas são significativas na
+direção esperada. As séries sem assinaturas na direção do efeito são
+classificadas como \emph{simétricas}; quando as assinaturas apontam na direção
+oposta, como \emph{contrárias}; e, quando não há observações suficientes, como
+\emph{insuficientes}.
+
+\subsubsection{Efeito na transmissão entre entrepostos}
+
+A segunda parte da análise verifica se a assimetria se transmite de um
+entreposto (origem) para outro (destino). Para cada relação significativa de
+Granger $A \rightarrow B$, definem-se choques de alta e de baixa na origem como
+retornos acima do percentil $90$ e abaixo do percentil $10$ da própria série,
+respectivamente. Para cada choque na data $t$, mede-se a resposta acumulada do
+destino em horizontes $h \in \{1,3,5,10\}$:
+
+\begin{equation}
+    R_{B}(t,h) = \sum_{j=1}^{h} r^{B}_{t+j}.
+\end{equation}
+
+Para separar a resposta ao choque do comportamento normal do destino, calcula-se
+uma \emph{linha de base} como a média de $R_{B}(t,h)$ em todos os dias com
+retorno observado na origem, e a resposta \emph{anormal} como a diferença entre
+a resposta ao choque e a linha de base. Para evitar que janelas sobrepostas
+inflem a significância (especialmente em $h=10$), os choques são selecionados
+sem sobreposição, exigindo um intervalo mínimo de $h$ observações entre eventos
+consecutivos.
+
+O teste compara as respostas \emph{com sinal}: a resposta anormal à alta (que se
+espera positiva) contra o negativo da resposta anormal à baixa (que também se
+espera positiva quando há transmissão na mesma direção). Usa-se Mann--Whitney
+unilateral, e os valores $p$ de todas as relações e horizontes são corrigidos
+por Benjamini--Hochberg \cite{benjamini1995}, com taxa de falsas descobertas de
+$5\%$.
 \subsection{Método de previsão de alta volatilidade}
 
 \label{sec:metodo-volatilidade}
@@ -1744,99 +1837,6 @@ O histórico das execuções está no Apêndice~\ref{ap:implementacao}.
 
 
 \subsection{Efeito Foguete e Pena}
-
-O efeito \emph{Foguete e Pena} (\emph{rockets and feathers}) descreve a
-assimetria na transmissão de preços: os preços sobem mais rápido e em
-intensidade maior do que descem, de modo que a alta se propaga com mais força
-do que a baixa \cite{bacon1991,peltzman2000}. Na literatura de transmissão
-assimétrica de preços, o fenômeno é tratado como a diferença sistemática entre
-a resposta a choques positivos e a resposta a choques negativos
-\cite{meyer2004}.
-
-A análise aqui realizada adota três assinaturas descritivas da assimetria:
-
-\begin{enumerate}
-    \item \textbf{Magnitude}: a alta média é maior que a baixa média. Define-se
-    $M^{+} = \operatorname{med}(r \mid r>0)$ e
-    $M^{-} = \operatorname{med}(|r| \mid r<0)$, com razão
-    $R_{m} = M^{+}/M^{-}$. A direção do efeito é $R_{m} > 1$;
-    \item \textbf{Frequência}: há mais dias de baixa que de alta. A razão é
-    $R_{f} = n^{+}/n^{-}$, e a direção do efeito é $R_{f} < 1$;
-    \item \textbf{Duração}: as sequências de baixa são mais longas que as de
-    alta. A razão é $R_{d} = \bar{d}^{+}/\bar{d}^{-}$, em que $\bar{d}^{+}$ e
-    $\bar{d}^{-}$ são os comprimentos médios das sequências de alta e de baixa;
-    a direção do efeito é $R_{d} < 1$.
-\end{enumerate}
-
-\subsubsection{Séries utilizadas e tratamento do preço grudento}
-
-As séries são as mesmas da análise de Granger, construídas na etapa de recorte e
-construção das séries temporais, com retorno logarítmico
-$r_{t} = \ln P_{t} - \ln P_{t-1}$. Um diagnóstico descritivo revelou que as
-cotações CEASA são \emph{grudentas}: a maioria dos dias não apresenta mudança de
-preço e, consequentemente, o retorno é nulo. Na mediana das séries do recorte,
-aproximadamente $75\%$ dos retornos são iguais a zero.
-
-Esse fato tem duas consequências metodológicas. Primeiro, os dias sem mudança de
-preço quebram artificialmente as sequências de alta e de baixa, comprimindo a
-assinatura de duração. Segundo, os zeros diluem estatísticas de dispersão e de
-assimetria, distorcendo a magnitude. Por isso, todos os cálculos de assinatura
-são feitos \emph{somente sobre os dias em que o preço efetivamente mudou}
-(retorno não nulo), após winsorização dos retornos em $1\%$ e $99\%$ para conter
-valores extremos. Séries com menos de $50$ retornos não nulos são consideradas
-insuficientes.
-
-\subsubsection{Testes estatísticos da assimetria individual}
-
-Para cada série, as três assinaturas são testadas separadamente:
-
-\begin{itemize}
-    \item \textbf{Magnitude}: teste de Mann--Whitney bilateral entre $|r|$ das
-    altas e $|r|$ das baixas, sem suposição de normalidade;
-    \item \textbf{Frequência}: teste binomial bilateral de $n^{+}$ contra
-    $n^{+}+n^{-}$, sob hipótese nula de equilíbrio entre altas e baixas
-    ($p=0{,}5$);
-    \item \textbf{Duração}: teste de sequências (\emph{runs test}) de
-    Wald--Wolfowitz sobre a sequência de sinais, que verifica se as altas e as
-    baixas alternam de forma aleatória ou formam sequências longas.
-\end{itemize}
-
-O nível de significância adotado é $\alpha = 0{,}05$. Uma série é classificada
-como \emph{foguete} quando as três assinaturas apontam na direção esperada e ao
-menos uma é significativa, ou quando duas assinaturas são significativas na
-direção esperada. As séries sem assinaturas na direção do efeito são
-classificadas como \emph{simétricas}; quando as assinaturas apontam na direção
-oposta, como \emph{contrárias}; e, quando não há observações suficientes, como
-\emph{insuficientes}.
-
-\subsubsection{Efeito na transmissão entre entrepostos}
-
-A segunda parte da análise verifica se a assimetria se transmite de um
-entreposto (origem) para outro (destino). Para cada relação significativa de
-Granger $A \rightarrow B$, definem-se choques de alta e de baixa na origem como
-retornos acima do percentil $90$ e abaixo do percentil $10$ da própria série,
-respectivamente. Para cada choque na data $t$, mede-se a resposta acumulada do
-destino em horizontes $h \in \{1,3,5,10\}$:
-
-\begin{equation}
-    R_{B}(t,h) = \sum_{j=1}^{h} r^{B}_{t+j}.
-\end{equation}
-
-Para separar a resposta ao choque do comportamento normal do destino, calcula-se
-uma \emph{linha de base} como a média de $R_{B}(t,h)$ em todos os dias com
-retorno observado na origem, e a resposta \emph{anormal} como a diferença entre
-a resposta ao choque e a linha de base. Para evitar que janelas sobrepostas
-inflem a significância (especialmente em $h=10$), os choques são selecionados
-sem sobreposição, exigindo um intervalo mínimo de $h$ observações entre eventos
-consecutivos.
-
-O teste compara as respostas \emph{com sinal}: a resposta anormal à alta (que se
-espera positiva) contra o negativo da resposta anormal à baixa (que também se
-espera positiva quando há transmissão na mesma direção). Usa-se Mann--Whitney
-unilateral, e os valores $p$ de todas as relações e horizontes são corrigidos
-por Benjamini--Hochberg \cite{benjamini1995}, com taxa de falsas descobertas de
-$5\%$.
-
 
 \subsubsection{Assimetria individual}
 
