@@ -2,8 +2,9 @@
 
 O pré-processamento lê `data/cotacoes.sqlite` sem alterá-lo e gera
 `resultados/preprocessamento/cotacoes_preprocessadas.sqlite`. A saída reúne as
-cotações consolidadas, os preços tratados e os indicadores de qualidade
-necessários para as etapas posteriores do trabalho.
+cotações consolidadas aptas à análise em R$/kg. Registros sem conversão
+utilizável, inválidos ou sinalizados como outliers não permanecem na tabela
+principal; os motivos e identificadores ficam em auditoria separada.
 
 Este arquivo é um apoio operacional. A descrição metodológica principal está
 no relatório do projeto.
@@ -37,7 +38,8 @@ outliers usa a base completa.
 - Calcula preço por kg, unidade-base e item somente quando existe informação
   suficiente.
 - Interpreta dúzia como 12 itens e cento como 100 itens, sem inventar peso.
-- Preserva intervalos de massa e quantidade sem transformá-los em valor único.
+- Identifica intervalos de massa e quantidade sem inventar um valor único;
+  quando não há preço/kg utilizável, exclui a cotação da saída analítica.
 - Reconhece intervalos com hífen antes da unidade, como `Cx.17a18-Kg`, sem
   reduzir o intervalo a um único peso.
 - Preserva pesos totais explícitos mesmo quando o texto também contém um
@@ -53,18 +55,22 @@ outliers usa a base completa.
 ## Decisões adotadas
 
 - O banco bruto permanece como fonte de auditoria e nunca é sobrescrito.
-- Cada identidade lógica gera somente uma cotação no banco derivado.
-- Conversões podem ser `exata`, `calculada`, `padronizada`,
-  `inferida_alta_confianca` ou `incerta`.
+- Cada identidade lógica gera uma cotação consolidada, posteriormente mantida
+  na tabela principal ou contabilizada como exclusão.
+- Durante o tratamento, conversões podem ser `exata`, `calculada`,
+  `padronizada`, `inferida_alta_confianca` ou `incerta`. A saída analítica
+  publicada não mantém conversões incertas.
 - Pesos não são estimados quando a apresentação não fornece evidência
   suficiente.
 - Cotações classificadas como `sem_unidade`, `sem_quantidade_exata` ou
   `ambigua` não são gravadas na tabela final. As quantidades excluídas são
   registradas no resumo e as linhas permanecem auditáveis em
   `cotacoes_excluidas_mapeamento`.
-- Unidades nativas e intervalos corretamente identificados são preservados.
-- Produto inválido, preço comum não positivo e dimensões incompletas recebem
-  marcadores e ficam fora da view `cotacoes_analiticas`.
+- Depois de todas as tentativas de conversão, registros ainda sem preço
+  positivo em R$/kg são excluídos da tabela principal. Isso inclui contagens
+  sem peso, litros sem massa, intervalos sem peso único e apresentação ausente.
+- Produto inválido, preço comum não positivo e dimensões incompletas também
+  são excluídos da tabela principal, não apenas ocultados por uma view.
 - Quando `mínimo <= comum <= máximo` não é respeitado, o preço comum é mantido
   e os limites mínimo e máximo tratados ficam nulos.
 - Regras inferidas exigem concordância do peso explícito, suporte mínimo de
@@ -78,48 +84,138 @@ outliers usa a base completa.
   ocorrências suspeitas no treino recebem `inconsistencia_recorrente`; as demais
   recebem `extremo_isolado`. Os limites ficam registrados nos parâmetros da
   execução.
-- Todos os outliers suspeitos são preservados no banco para auditoria, mas são
-  desconsiderados de `cotacoes_analiticas_principais`. Não existe etapa de
-  revisão manual obrigatória e nenhum preço é corrigido ou apagado.
+- Todos os outliers suspeitos são retirados da tabela principal depois de
+  calcular as referências e classificações. A auditoria conserva os preços,
+  identificadores e motivos necessários, sem manter a linha analítica completa.
+- O corte não restringe produtos, entrepostos ou datas ao recorte de Granger.
+  Conversões calculadas e inferidas continuam aceitas quando produzem preços
+  utilizáveis. As referências são aprendidas antes do descarte para não mudar
+  a amostra usada na detecção de outliers.
+- O novo banco temporário é reorganizado com `VACUUM` antes de finalizar a
+  saída, para recuperar o espaço dos registros retirados. Ele continua sendo
+  um SQLite, sem compressão em ZIP ou outro arquivo. Essa etapa também ocorre
+  no pipeline completo, antes de avançar para Granger. O descarte não modifica
+  o banco bruto nem bancos de execuções anteriormente arquivadas.
 
 ## Banco gerado
 
 As principais estruturas são:
 
-- `cotacoes_preprocessadas`: cotações consolidadas e tratadas;
+- `cotacoes_preprocessadas`: somente cotações válidas em R$/kg e sem outliers;
 - `cotacoes_analiticas`: registros com produto, preço comum e dimensões válidas;
 - `cotacoes_analiticas_principais`: camada analítica sem erros prováveis e sem
   os demais outliers suspeitos;
 - `cotacoes_excluidas_mapeamento`: registros que ficaram fora da tabela final,
   com valores originais e motivo da exclusão;
+- `cotacoes_excluidas_analise`: auditoria mínima das exclusões após as
+  tentativas de conversão e a detecção de outliers; não é entrada para modelos;
 - `catalogo_apresentacoes`: regras e evidências usadas nas apresentações;
 - `regras_conversao_inferida`: regras candidatas ou aplicadas;
 - `outliers_suspeitos`: valores classificados e preservados para auditoria;
 - `outliers_erros_provaveis`: casos desconsiderados da visão principal;
-- `outliers_desconsiderados_analise`: todos os valores preservados no banco,
-  mas fora da camada analítica principal;
+- `outliers_desconsiderados_analise`: consulta à auditoria das cotações
+  retiradas da tabela principal por suspeita de outlier;
 - `resumo_preprocessamento`: contagens da entrada, saída e exclusões;
 - `execucoes_preprocessamento`: parâmetros e estado da execução.
 
 Ao final, o script verifica a integridade do SQLite, a unicidade das cotações,
-as contagens de consolidação e exclusão e a consistência dos marcadores.
+as contagens de consolidação e exclusão, as referências da auditoria e a
+ausência de registros incompatíveis com a política da saída analítica.
+As views de conversão pendente continuam disponíveis por compatibilidade,
+mas a saída publicada não contém linhas pendentes na tabela principal.
 
-## Situação atual
+## Execução de conferência concluída
 
-O pré-processamento da base atual está concluído. Na execução validada mais
-recente, 2.388.035 cotações da origem resultaram em 2.380.218 identidades
-consolidadas. Foram excluídos da tabela final 85.124 registros sem mapeamento
-suficiente: 85.107 sem unidade, 16 sem quantidade exata e 1 ambíguo. Todas
-essas linhas permanecem disponíveis em `cotacoes_excluidas_mapeamento` para
-auditoria.
+A política de corte foi executada sobre o mesmo retrato de 2.415.612 cotações
+usado na reprodução final de 1º de dezembro de 2026. A saída de conferência foi
+gerada separadamente em
+`resultados/conferencias/corte-analitico/cotacoes_preprocessadas.sqlite`, com
+corte de treino em 31 de outubro de 2025. O processamento concluiu as
+verificações internas de integridade, contagens, marcadores, referências da
+auditoria e ausência de registros incompatíveis com a saída analítica. O banco
+bruto e os artefatos finais anteriores foram preservados.
 
-O banco derivado contém 2.295.094 cotações, das quais 2.091.042 atendem aos
-critérios da camada analítica. A visão `cotacoes_analiticas_principais` possui
-2.090.331 registros após desconsiderar os 711 outliers sinalizados. As 316.087
-conversões incertas foram preservadas com seus marcadores e somente devem ser
-usadas em comparações compatíveis com as unidades disponíveis.
+O parâmetro `politica_saida` e a versão do esquema distinguem os novos
+artefatos. Embora os dados utilizados por Granger tenham sido preservados,
+a assinatura metodológica dos modelos muda; os novos bancos não devem ser
+misturados com seleções congeladas anteriores.
 
-Foram registradas 24 regras de conversão inferida. A execução utilizou
-31 de outubro de 2025 como data limite: 13 regras atenderam aos critérios e
-foram aplicadas, enquanto 11 permaneceram como candidatas. Essas regras
-aplicadas resultaram em 3.250 conversões de alta confiança no banco derivado.
+## Indicadores da conferência
+
+| Etapa | Cotações |
+| --- | ---: |
+| Banco bruto | 2.415.612 |
+| Associadas às últimas coletas | 2.414.757 |
+| Identidades consolidadas | 2.407.452 |
+| Excluídas por mapeamento insuficiente | 86.338 |
+| Preparadas antes do corte analítico | 2.321.114 |
+| Excluídas pelo corte analítico | 465.528 |
+| Mantidas na tabela principal e nas visões analíticas | 1.855.586 |
+
+As 86.338 exclusões de mapeamento correspondem a 86.319 registros sem unidade,
+18 sem quantidade exata e um ambíguo. O corte analítico posterior separou:
+
+| Motivo da exclusão analítica | Cotações |
+| --- | ---: |
+| Produto inválido | 22 |
+| Preço comum inválido | 204.330 |
+| Sem preço utilizável em R$/kg | 260.552 |
+| Outlier suspeito | 624 |
+| **Total** | **465.528** |
+
+Os motivos são exclusivos: cada cotação retirada recebe um único motivo.
+A reconciliação foi `1.855.586 + 86.338 + 465.528 = 2.407.452`. Os 551.866
+registros excluídos permanecem auditáveis fora da tabela principal; isso não
+significa que sejam entradas dos modelos.
+
+Todas as 1.855.586 cotações mantidas possuem preço comum positivo em R$/kg,
+produto e dimensões válidos, conversão aceita e ausência de sinalização de
+outlier. São 1.850.056 conversões exatas, 2.281 calculadas e 3.249 inferidas
+com alta confiança, sem conversões incertas na saída principal.
+
+As 13 regras de inferência aplicadas produziram 3.250 conversões antes do
+corte; uma delas foi retirada como outlier, restando 3.249. Outras 11 regras
+continuam no catálogo como candidatas, sem gerar cotações pendentes na saída
+principal. Dos 624 outliers preservados somente para auditoria, 171 são erros
+prováveis, 357 inconsistências recorrentes e 96 extremos isolados.
+
+Permaneceram 2.999 cotações com ordem inconsistente entre os preços mínimo,
+comum e máximo: os limites mínimo e máximo tratados foram anulados, enquanto
+o preço comum utilizável foi mantido. A existência desse marcador não indica
+que a cotação deixou de ser aproveitada pela análise.
+
+## Comparação com a execução anterior
+
+Granger foi executado novamente com o banco de conferência, em saída separada
+`resultados/conferencias/corte-analitico/granger.sqlite`, mantendo o período de
+4 de janeiro de 2022 a 31 de outubro de 2026 e o corte de treino em
+31 de outubro de 2025. Também foram mantidos os demais parâmetros: 400 dias
+observados em comum, preenchimento limitado a três datas de segunda a sexta,
+lag máximo e amostra fixa de 10 lags, nível de 0,05 e correção FDR global.
+
+A comparação somente para leitura com o Granger da reprodução final encontrou
+igualdade exata em todas as linhas das 12 tabelas de dados e resultados.
+Foram comparados as séries, os pares, os diagnósticos, os coeficientes, as
+estatísticas, os valores-p, os valores-q, as avaliações preditivas e os resumos,
+não apenas suas contagens. Diferiram somente os metadados da execução e da
+origem, como datas, caminho, hash, tamanho e versão do pré-processamento.
+
+| Indicador | Quantidade antes e depois |
+| --- | ---: |
+| Cotações utilizadas, após retirar fins de semana | 175.160 |
+| Cotações de fim de semana desconsideradas | 320 |
+| Linhas das séries temporais | 105.756 |
+| Linhas das séries de pares | 140.132 |
+| Pares candidatos | 252 |
+| Pares elegíveis | 134 |
+| Direções testadas | 268 |
+| Relações significativas após FDR | 62 |
+| Relações classificadas como robustas | 4 |
+
+Nenhuma cotação inferida participou desse recorte de Granger. A conferência
+comprovou que, nesse contexto, a limpeza retirou registros que já não
+contribuíam para as séries ou os resultados. Não houve novo treinamento,
+caracterização do Efeito Dominó ou avaliação final dos classificadores nessa
+conferência. Os resultados finais anteriores foram mantidos; essa comparação
+não é uma nova avaliação preditiva independente nem comprova, por si só, a
+execução dos demais contextos de validação com a nova política.

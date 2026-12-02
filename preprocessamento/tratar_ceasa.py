@@ -3,7 +3,9 @@
 
 Esta etapa é deliberadamente anterior à seleção de produtos e à construção
 das séries temporais. Ela consolida as versões de cada cotação, registra as
-transformações aplicadas e não altera o banco de origem.
+transformações aplicadas e não altera o banco de origem. A tabela principal
+publicada contém apenas cotações analíticas em R$/kg, sem outliers; exclusões
+ficam em auditoria separada, após as tentativas de conversão.
 
 Exemplo:
     python tratar_ceasa.py data/cotacoes.sqlite \
@@ -31,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 MARKET_UNIT = "entreposto"
 MASS_UNITS = {"kg": 1.0, "g": 0.001}
 VOLUME_UNITS = {"l": 1.0, "ml": 0.001}
@@ -67,6 +69,31 @@ SQLITE_WRITE_BATCH_SIZE = 10_000
 EXCLUDED_MAPPING_STATUSES = frozenset(
     {"ambigua", "sem_quantidade_exata", "sem_unidade"}
 )
+OUTPUT_POLICY = "somente_analiticas_kg_sem_outliers"
+ANALYSIS_AUDIT_COLUMNS = (
+    "cotacao_id", "chave_identidade", "data_cotacao", "produto_id",
+    "produto_chave_textual", "entreposto_id", "entreposto_slug",
+    "apresentacao_unidade_id", "status_mapeamento", "origem_dado",
+    "preco_comum_consolidado", "preco_comum_kg",
+)
+# Aplicada apenas depois das conversões e da detecção de outliers. A ordem
+# torna os motivos mutuamente exclusivos, mesmo se uma linha tiver mais de
+# um problema. Não inclui o recorte científico de produtos, mercados ou datas.
+ANALYSIS_EXCLUSION_REASON_SQL = """
+CASE
+    WHEN outlier_suspeito = 1 THEN 'outlier_suspeito'
+    WHEN produto_valido <> 1 THEN 'produto_invalido'
+    WHEN preco_comum_valido <> 1 THEN 'preco_comum_invalido'
+    WHEN dimensoes_validas <> 1 THEN 'dimensoes_incompletas'
+    WHEN peso_total_kg IS NULL OR peso_total_kg <= 0
+      OR preco_comum_kg IS NULL OR preco_comum_kg <= 0
+        THEN 'sem_preco_kg_utilizavel'
+    WHEN tipo_conversao NOT IN (
+        'exata', 'calculada', 'padronizada', 'inferida_alta_confianca'
+    ) THEN 'conversao_nao_aceita'
+    ELSE NULL
+END
+""".strip()
 
 WEIGHT_PATTERN = re.compile(
     r"(\d+(?:[.,]\d+)?)\s*"
@@ -981,6 +1008,30 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
                 REFERENCES catalogo_apresentacoes(apresentacao_unidade_id)
         );
 
+        CREATE TABLE cotacoes_excluidas_analise (
+            cotacao_id INTEGER PRIMARY KEY,
+            chave_identidade TEXT NOT NULL UNIQUE,
+            data_cotacao TEXT NOT NULL,
+            produto_id INTEGER,
+            produto_chave_textual TEXT,
+            entreposto_id INTEGER,
+            entreposto_slug TEXT,
+            apresentacao_unidade_id INTEGER,
+            status_mapeamento TEXT NOT NULL,
+            origem_dado TEXT NOT NULL CHECK (origem_dado IN ('crawler', 'prohort')),
+            preco_comum_consolidado REAL,
+            preco_comum_kg REAL,
+            motivo_exclusao TEXT NOT NULL CHECK (
+                motivo_exclusao IN (
+                    'outlier_suspeito', 'produto_invalido',
+                    'preco_comum_invalido', 'dimensoes_incompletas',
+                    'sem_preco_kg_utilizavel', 'conversao_nao_aceita'
+                )
+            ),
+            FOREIGN KEY (apresentacao_unidade_id)
+                REFERENCES catalogo_apresentacoes(apresentacao_unidade_id)
+        );
+
         CREATE TABLE outliers_suspeitos (
             cotacao_id INTEGER PRIMARY KEY,
             metodo TEXT NOT NULL,
@@ -996,7 +1047,7 @@ def criar_esquema(connection: sqlite3.Connection) -> None:
                 )
             ),
             observacao TEXT,
-            FOREIGN KEY (cotacao_id) REFERENCES cotacoes_preprocessadas(cotacao_id)
+            FOREIGN KEY (cotacao_id) REFERENCES cotacoes_excluidas_analise(cotacao_id)
         );
 
         CREATE TABLE resumo_preprocessamento (
@@ -1064,7 +1115,11 @@ def atualizar_cobertura_catalogo(connection: sqlite3.Connection) -> None:
     excluded_coverage = connection.execute(
         """
         SELECT apresentacao_unidade_id, COUNT(*)
-        FROM cotacoes_excluidas_mapeamento
+        FROM (
+            SELECT apresentacao_unidade_id FROM cotacoes_excluidas_mapeamento
+            UNION ALL
+            SELECT apresentacao_unidade_id FROM cotacoes_excluidas_analise
+        )
         WHERE apresentacao_unidade_id IS NOT NULL
         GROUP BY apresentacao_unidade_id
         """
@@ -2072,6 +2127,17 @@ def marcar_outliers(
         ],
         default="Ocorrência extrema isolada ou pouco recorrente, desconsiderada da análise principal.",
     )
+    # A auditoria referencia a exclusão, não a linha que será retirada da
+    # saída analítica. Os valores completos continuam recuperáveis na origem.
+    audit_columns = ", ".join(ANALYSIS_AUDIT_COLUMNS)
+    connection.executemany(
+        f"""
+        INSERT INTO cotacoes_excluidas_analise ({audit_columns}, motivo_exclusao)
+        SELECT {audit_columns}, 'outlier_suspeito'
+        FROM cotacoes_preprocessadas WHERE cotacao_id = ?
+        """,
+        [(int(quote_id),) for quote_id in flagged["cotacao_id"]],
+    )
     flagged[
         [
             "cotacao_id",
@@ -2111,6 +2177,43 @@ def marcar_outliers(
     return len(flagged)
 
 
+def excluir_cotacoes_sem_uso_analitico(connection: sqlite3.Connection) -> dict[str, int]:
+    """Publica somente cotações aptas a R$/kg, após aprender as referências.
+
+    O trabalho de conversão e a marcação de outliers já foram concluídos.
+    A auditoria guarda identificadores, preços e motivo, não a linha analítica
+    completa nem uma promessa de reaproveitamento posterior.
+    """
+    audit_columns = ", ".join(ANALYSIS_AUDIT_COLUMNS)
+    connection.execute(
+        f"""
+        INSERT INTO cotacoes_excluidas_analise ({audit_columns}, motivo_exclusao)
+        SELECT {audit_columns}, {ANALYSIS_EXCLUSION_REASON_SQL}
+        FROM cotacoes_preprocessadas
+        WHERE ({ANALYSIS_EXCLUSION_REASON_SQL}) IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM cotacoes_excluidas_analise excluded
+              WHERE excluded.cotacao_id = cotacoes_preprocessadas.cotacao_id
+          )
+        """
+    )
+    counts = dict(connection.execute(
+        "SELECT motivo_exclusao, COUNT(*) FROM cotacoes_excluidas_analise "
+        "GROUP BY motivo_exclusao"
+    ))
+    total = sum(counts.values())
+    removed = connection.execute(
+        "DELETE FROM cotacoes_preprocessadas WHERE cotacao_id IN "
+        "(SELECT cotacao_id FROM cotacoes_excluidas_analise)"
+    ).rowcount
+    if removed != total:
+        raise RuntimeError("A auditoria não corresponde às exclusões da saída analítica")
+    return {
+        "cotacoes_excluidas_analise": total,
+        **{f"cotacoes_excluidas_{reason}": count for reason, count in counts.items()},
+    }
+
+
 def criar_indices_e_views(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
@@ -2146,6 +2249,10 @@ def criar_indices_e_views(connection: sqlite3.Connection) -> None:
             ON cotacoes_excluidas_mapeamento(status_mapeamento);
         CREATE INDEX idx_cotacoes_excluidas_apresentacao
             ON cotacoes_excluidas_mapeamento(apresentacao_unidade_id);
+        CREATE INDEX idx_excluidas_analise_motivo
+            ON cotacoes_excluidas_analise(motivo_exclusao);
+        CREATE INDEX idx_excluidas_analise_apresentacao
+            ON cotacoes_excluidas_analise(apresentacao_unidade_id);
         CREATE INDEX idx_outliers_classificacao
             ON outliers_suspeitos(classificacao);
 
@@ -2204,9 +2311,9 @@ def criar_indices_e_views(connection: sqlite3.Connection) -> None:
             outlier.mediana_grupo,
             outlier.classificacao,
             outlier.observacao
-        FROM cotacoes_analiticas quote
+        FROM cotacoes_excluidas_analise quote
         JOIN outliers_suspeitos outlier ON outlier.cotacao_id = quote.cotacao_id
-        WHERE quote.outlier_suspeito = 1;
+        WHERE quote.motivo_exclusao = 'outlier_suspeito';
 
         CREATE VIEW outliers_erros_provaveis AS
         SELECT
@@ -2217,7 +2324,7 @@ def criar_indices_e_views(connection: sqlite3.Connection) -> None:
             outlier.mediana_grupo,
             outlier.classificacao,
             outlier.observacao
-        FROM cotacoes_analiticas quote
+        FROM cotacoes_excluidas_analise quote
         JOIN outliers_suspeitos outlier ON outlier.cotacao_id = quote.cotacao_id
         WHERE outlier.classificacao = 'erro_provavel';
         """
@@ -2292,8 +2399,10 @@ def gerar_resumo(connection: sqlite3.Connection) -> dict[str, int]:
         consultar_metricas(
             connection,
             """
-            SELECT COUNT(*) AS cotacoes_excluidas_auditaveis
-            FROM cotacoes_excluidas_mapeamento
+            SELECT
+                (SELECT COUNT(*) FROM cotacoes_excluidas_mapeamento)
+                + (SELECT COUNT(*) FROM cotacoes_excluidas_analise)
+                AS cotacoes_excluidas_auditaveis
             """,
         )
     )
@@ -2354,12 +2463,42 @@ def validar_saida(
     total_esperado: int,
     apresentacoes_esperadas: int,
     excluidas_esperadas: int,
+    excluidas_analise_esperadas: int = 0,
 ) -> None:
     problemas: list[str] = []
 
     integridade = connection.execute("PRAGMA quick_check").fetchall()
     if integridade != [("ok",)]:
         problemas.append(f"PRAGMA quick_check retornou: {integridade!r}")
+    foreign_keys = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if foreign_keys:
+        problemas.append(f"Referências de auditoria inválidas: {foreign_keys[:5]!r}")
+
+    total_excluido_analise = connection.execute(
+        "SELECT COUNT(*) FROM cotacoes_excluidas_analise"
+    ).fetchone()[0]
+    if total_excluido_analise != excluidas_analise_esperadas:
+        problemas.append("Contagem de exclusões analíticas difere do total esperado")
+    fora_politica = connection.execute(
+        f"SELECT COUNT(*) FROM cotacoes_preprocessadas "
+        f"WHERE ({ANALYSIS_EXCLUSION_REASON_SQL}) IS NOT NULL"
+    ).fetchone()[0]
+    if fora_politica:
+        problemas.append(f"{fora_politica} cotações impróprias permaneceram na saída")
+    sobreposicoes = connection.execute(
+        "SELECT COUNT(*) FROM cotacoes_excluidas_analise a "
+        "JOIN cotacoes_preprocessadas p ON p.cotacao_id = a.cotacao_id"
+    ).fetchone()[0]
+    if sobreposicoes:
+        problemas.append("Há exclusões analíticas que permanecem na tabela principal")
+    auditoria_outliers = connection.execute(
+        "SELECT COUNT(*) FROM cotacoes_excluidas_analise a "
+        "LEFT JOIN outliers_suspeitos o ON o.cotacao_id = a.cotacao_id "
+        "WHERE (a.motivo_exclusao = 'outlier_suspeito' AND o.cotacao_id IS NULL) "
+        "OR (a.motivo_exclusao <> 'outlier_suspeito' AND o.cotacao_id IS NOT NULL)"
+    ).fetchone()[0]
+    if auditoria_outliers:
+        problemas.append("Motivos de exclusão e auditoria dos outliers divergentes")
 
     fact_metrics = consultar_metricas(
         connection,
@@ -2471,7 +2610,11 @@ def validar_saida(
             (SELECT COALESCE(SUM(cotacoes_excluidas_associadas), 0)
              FROM catalogo_apresentacoes),
             (SELECT COUNT(*)
-             FROM cotacoes_excluidas_mapeamento
+             FROM (
+                 SELECT apresentacao_unidade_id FROM cotacoes_excluidas_mapeamento
+                 UNION ALL
+                 SELECT apresentacao_unidade_id FROM cotacoes_excluidas_analise
+             )
              WHERE apresentacao_unidade_id IS NOT NULL)
         """
     ).fetchone()
@@ -2627,6 +2770,7 @@ def construir_banco(args: argparse.Namespace) -> Path:
         "chunk_size": args.chunk_size,
         "sqlite_write_batch_size": SQLITE_WRITE_BATCH_SIZE,
         "unidade_mercado": MARKET_UNIT,
+        "politica_saida": OUTPUT_POLICY,
         "outlier_low": args.outlier_low,
         "outlier_high": args.outlier_high,
         "outlier_min_group": args.outlier_min_group,
@@ -2746,10 +2890,29 @@ def construir_banco(args: argparse.Namespace) -> Path:
             probable_high=args.outlier_probable_high,
             recurrent_minimum=args.outlier_recurrent_min,
         )
-        print(f"Outliers apenas sinalizados: {outliers:,}", flush=True)
+        print(f"Outliers identificados para exclusão analítica: {outliers:,}", flush=True)
+        processing_stats["cotacoes_preparadas_antes_corte_analitico"] = (
+            processing_stats["cotacoes_gravadas"]
+        )
+        exclusion_stats = excluir_cotacoes_sem_uso_analitico(target)
+        processing_stats.update(exclusion_stats)
+        processing_stats["cotacoes_gravadas"] -= exclusion_stats["cotacoes_excluidas_analise"]
+        if processing_stats["cotacoes_consolidadas"] != (
+            processing_stats["cotacoes_gravadas"]
+            + processing_stats["cotacoes_excluidas_mapeamento"]
+            + processing_stats["cotacoes_excluidas_analise"]
+        ):
+            raise RuntimeError("Contagem inconsistente após o corte analítico")
+        print(
+            f"Cotações retiradas da saída analítica: "
+            f"{exclusion_stats['cotacoes_excluidas_analise']:,}", flush=True,
+        )
         target.commit()
+        # DELETE libera páginas, mas sozinho não reduz o arquivo e pode deixar
+        # conteúdo descartado nelas. Compactar somente o novo banco temporário.
+        target.execute("VACUUM")
         inicio_etapa = registrar_tempo_etapa(
-            "detecção e marcação de outliers",
+            "detecção, corte analítico e compactação",
             inicio_etapa,
         )
 
@@ -2779,6 +2942,7 @@ def construir_banco(args: argparse.Namespace) -> Path:
             processing_stats["cotacoes_gravadas"],
             len(catalog),
             processing_stats["cotacoes_excluidas_mapeamento"],
+            processing_stats["cotacoes_excluidas_analise"],
         )
         registrar_tempo_etapa("validação final", inicio_etapa)
         target.execute(
