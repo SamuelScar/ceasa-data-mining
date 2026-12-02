@@ -1741,6 +1741,166 @@ obtido anteriormente, não uma confirmação independente em outro período.
 O histórico das execuções está no Apêndice~\ref{ap:implementacao}.
 
 \clearpage
+
+
+\subsection{Efeito Foguete e Pena}
+
+O efeito \emph{Foguete e Pena} (\emph{rockets and feathers}) descreve a
+assimetria na transmissão de preços: os preços sobem mais rápido e em
+intensidade maior do que descem, de modo que a alta se propaga com mais força
+do que a baixa \cite{bacon1991,peltzman2000}. Na literatura de transmissão
+assimétrica de preços, o fenômeno é tratado como a diferença sistemática entre
+a resposta a choques positivos e a resposta a choques negativos
+\cite{meyer2004}.
+
+A análise aqui realizada adota três assinaturas descritivas da assimetria:
+
+\begin{enumerate}
+    \item \textbf{Magnitude}: a alta média é maior que a baixa média. Define-se
+    $M^{+} = \operatorname{med}(r \mid r>0)$ e
+    $M^{-} = \operatorname{med}(|r| \mid r<0)$, com razão
+    $R_{m} = M^{+}/M^{-}$. A direção do efeito é $R_{m} > 1$;
+    \item \textbf{Frequência}: há mais dias de baixa que de alta. A razão é
+    $R_{f} = n^{+}/n^{-}$, e a direção do efeito é $R_{f} < 1$;
+    \item \textbf{Duração}: as sequências de baixa são mais longas que as de
+    alta. A razão é $R_{d} = \bar{d}^{+}/\bar{d}^{-}$, em que $\bar{d}^{+}$ e
+    $\bar{d}^{-}$ são os comprimentos médios das sequências de alta e de baixa;
+    a direção do efeito é $R_{d} < 1$.
+\end{enumerate}
+
+\subsubsection{Séries utilizadas e tratamento do preço grudento}
+
+As séries são as mesmas da análise de Granger, construídas na etapa de recorte e
+construção das séries temporais, com retorno logarítmico
+$r_{t} = \ln P_{t} - \ln P_{t-1}$. Um diagnóstico descritivo revelou que as
+cotações CEASA são \emph{grudentas}: a maioria dos dias não apresenta mudança de
+preço e, consequentemente, o retorno é nulo. Na mediana das séries do recorte,
+aproximadamente $75\%$ dos retornos são iguais a zero.
+
+Esse fato tem duas consequências metodológicas. Primeiro, os dias sem mudança de
+preço quebram artificialmente as sequências de alta e de baixa, comprimindo a
+assinatura de duração. Segundo, os zeros diluem estatísticas de dispersão e de
+assimetria, distorcendo a magnitude. Por isso, todos os cálculos de assinatura
+são feitos \emph{somente sobre os dias em que o preço efetivamente mudou}
+(retorno não nulo), após winsorização dos retornos em $1\%$ e $99\%$ para conter
+valores extremos. Séries com menos de $50$ retornos não nulos são consideradas
+insuficientes.
+
+\subsubsection{Testes estatísticos da assimetria individual}
+
+Para cada série, as três assinaturas são testadas separadamente:
+
+\begin{itemize}
+    \item \textbf{Magnitude}: teste de Mann--Whitney bilateral entre $|r|$ das
+    altas e $|r|$ das baixas, sem suposição de normalidade;
+    \item \textbf{Frequência}: teste binomial bilateral de $n^{+}$ contra
+    $n^{+}+n^{-}$, sob hipótese nula de equilíbrio entre altas e baixas
+    ($p=0{,}5$);
+    \item \textbf{Duração}: teste de sequências (\emph{runs test}) de
+    Wald--Wolfowitz sobre a sequência de sinais, que verifica se as altas e as
+    baixas alternam de forma aleatória ou formam sequências longas.
+\end{itemize}
+
+O nível de significância adotado é $\alpha = 0{,}05$. Uma série é classificada
+como \emph{foguete} quando as três assinaturas apontam na direção esperada e ao
+menos uma é significativa, ou quando duas assinaturas são significativas na
+direção esperada. As séries sem assinaturas na direção do efeito são
+classificadas como \emph{simétricas}; quando as assinaturas apontam na direção
+oposta, como \emph{contrárias}; e, quando não há observações suficientes, como
+\emph{insuficientes}.
+
+\subsubsection{Efeito na transmissão entre entrepostos}
+
+A segunda parte da análise verifica se a assimetria se transmite de um
+entreposto (origem) para outro (destino). Para cada relação significativa de
+Granger $A \rightarrow B$, definem-se choques de alta e de baixa na origem como
+retornos acima do percentil $90$ e abaixo do percentil $10$ da própria série,
+respectivamente. Para cada choque na data $t$, mede-se a resposta acumulada do
+destino em horizontes $h \in \{1,3,5,10\}$:
+
+\begin{equation}
+    R_{B}(t,h) = \sum_{j=1}^{h} r^{B}_{t+j}.
+\end{equation}
+
+Para separar a resposta ao choque do comportamento normal do destino, calcula-se
+uma \emph{linha de base} como a média de $R_{B}(t,h)$ em todos os dias com
+retorno observado na origem, e a resposta \emph{anormal} como a diferença entre
+a resposta ao choque e a linha de base. Para evitar que janelas sobrepostas
+inflem a significância (especialmente em $h=10$), os choques são selecionados
+sem sobreposição, exigindo um intervalo mínimo de $h$ observações entre eventos
+consecutivos.
+
+O teste compara as respostas \emph{com sinal}: a resposta anormal à alta (que se
+espera positiva) contra o negativo da resposta anormal à baixa (que também se
+espera positiva quando há transmissão na mesma direção). Usa-se Mann--Whitney
+unilateral, e os valores $p$ de todas as relações e horizontes são corrigidos
+por Benjamini--Hochberg \cite{benjamini1995}, com taxa de falsas descobertas de
+$5\%$.
+
+
+\subsubsection{Assimetria individual}
+
+Das $75$ séries avaliadas, $5$ foram classificadas como \emph{foguete}, $62$
+como \emph{simétricas}, nenhuma como \emph{contrária} e $8$ como
+\emph{insuficientes}. A Tabela~\ref{tab:foguete-individual} apresenta as séries
+confirmadas, ordenadas pelo número de assinaturas significativas.
+
+\begin{table}[htbp]
+\centering
+\caption{Séries com assinatura de Foguete e Pena (retornos não nulos, winsorizados).}
+\label{tab:foguete-individual}
+\begin{tabular}{llrccc}
+\toprule
+Produto & Entreposto & $n$ & Magnitude & Frequência & Duração \\
+\midrule
+pimentão verde & Recife      & 506 & $4{,}4\times10^{-7}$ & $0{,}00015$ & $4{,}2\times10^{-5}$ \\
+batata         & Londrina    & 317 & $0{,}0125$           & $0{,}0133$  & $0{,}0017$ \\
+batata         & Cascavel    & 509 & n.s.                & $0{,}0414$  & $0{,}0034$ \\
+tomate         & Foz do Iguaçu & 315 & n.s.              & $0{,}0241$  & $0{,}0025$ \\
+cenoura        & Recife      & 142 & $0{,}0231$           & n.s.        & n.s. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As duas séries mais fortes, pimentão verde em Recife e batata em Londrina,
+apresentam as três assinaturas significativas. Em todas as séries confirmadas, a
+magnitude da alta supera a da baixa e a frequência de baixas supera a de altas,
+conforme a direção esperada pelo efeito. Não se observou nenhuma série com
+padrão inverso significativo.
+
+\subsubsection{Transmissão entre entrepostos}
+
+As 62 relações significativas de Granger foram avaliadas em quatro horizontes 
+(1, 3, 5 e 10), totalizando 248 testes. A direção
+dominante é a de foguete: nas relações com maior resposta à alta, a resposta
+anormal à alta é positiva e a resposta anormal à baixa é negativa, como
+exemplificado na Tabela~\ref{tab:event-study}.
+
+\begin{table}[htbp]
+\centering
+\caption{Respostas anormais do destino a choques da origem (janelas não sobrepostas).}
+\label{tab:event-study}
+\begin{tabular}{llrccc}
+\toprule
+Relação & $h$ & Anormal alta & Anormal baixa & $q$ (FDR) \\
+\midrule
+tomate: Londrina $\rightarrow$ Cascavel   & 1 & $+0{,}078$ & $-0{,}016$ & $0{,}490$ \\
+cebola: Recife $\rightarrow$ Curitiba     & 5 & $+0{,}067$ & $-0{,}025$ & $0{,}490$ \\
+quiabo: Londrina $\rightarrow$ Maringá    & 3 & $+0{,}059$ & $-0{,}026$ & $0{,}814$ \\
+tomate: Curitiba $\rightarrow$ Cascavel   & 5 & $+0{,}126$ & $-0{,}106$ & $0{,}997$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Apesar da direção consistente, \textbf{nenhuma} das $248$ combinações permanece
+significativa após a correção de Benjamini--Hochberg ($q < 0{,}05$). Os menores
+valores $p$ brutos (por exemplo, $p = 0{,}006$ para tomate Londrina
+$\rightarrow$ Cascavel em $h=1$ e $p = 0{,}007$ para cebola Recife
+$\rightarrow$ Curitiba em $h=5$) sobem para $q \approx 0{,}49$ após a correção.
+
+
+
+\clearpage
 \subsection{Previsão de alta volatilidade}
 
 \label{sec:resultados-volatilidade}
@@ -1864,6 +2024,24 @@ de alta volatilidade também superou a referência de prevalência em AP, sem
 alcançar precisão suficiente para sustentar um uso operacional confiável.
 Essas conclusões são restritas aos recortes avaliados e não demonstram
 ausência de transmissão de preços ou impossibilidade de previsão.
+
+Os resultados sustentam o efeito Foguete e Pena no plano descritivo
+individual: um conjunto restrito de séries (sobretudo pimentão, batata,
+tomate e cenoura) apresenta alta sistematicamente maior e mais frequente que
+a baixa. Esse padrão é coerente com a hipótese de que os preços agrícolas sobem
+em saltos e descem de forma mais gradual.
+
+A assimetria, porém, é unidirecional: não foi encontrada nenhuma série
+com o padrão inverso significativo. Isso sugere que o fenômeno não é um
+equilíbrio entre dois comportamentos opostos, mas um viés direcional na
+formação dos preços.
+
+No plano inter-entrepostos, a direção do efeito se repete (a resposta
+à alta tende a ser maior que a resposta à baixa), mas a evidência não é
+estatisticamente robusta após a correção para múltiplos testes. Em outras
+palavras, a assimetria existe na dinâmica própria de cada série, mas não se
+transmite de forma detectável entre mercados.
+
 
 \subsection{Limitações dos dados e das escolhas metodológicas}
 \label{sec:limitacoes}
