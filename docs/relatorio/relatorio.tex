@@ -2104,8 +2104,24 @@ não devem ser interpretadas isoladamente como melhoria dos modelos.
 A investigação posterior pode examinar os casos suspeitos na fonte,
 avaliar a sensibilidade aos limites de filtragem e comparar relações
 significativas com controles sem significância ou datas embaralhadas.
-Também permanecem fora do escopo atual a integração de dados externos,
-a reamostragem bootstrap, a regularização e métodos neurais de Granger.
+Também permanecem fora do escopo atual a reamostragem bootstrap, a
+regularização e métodos neurais de Granger.
+
+Uma frente de continuidade é integrar às cotações dados meteorológicos das
+regiões produtoras, volumes e origens geográficas do abastecimento e
+indicadores de custos e prazos logísticos. O Granger condicional avaliado
+controla apenas o histórico dos demais mercados; as novas variáveis poderiam
+representar fatores comuns ainda não observados, conforme a discussão de
+Shojaie e Fox \cite{shojaie2022}. Elas poderiam atuar como controles na análise
+das relações entre mercados e como atributos na previsão de Dominó e
+volatilidade, sem pressupor melhora automática ou comprovação de causalidade.
+
+A avaliação deverá comparar a base interna com acréscimos separados de oferta,
+clima e logística e, posteriormente, com sua combinação. A integração exige
+compatibilidade entre produto, região e frequência, defasagens coerentes com
+os fenômenos e uso exclusivo de informações disponíveis na data da previsão.
+O aumento do número de variáveis também deverá respeitar a amostra efetiva
+e a complexidade dos modelos.
 
 Essas possibilidades não autorizam ajustar decisões usando o período final
 já examinado. Novas escolhas devem ser avaliadas no desenvolvimento e,
