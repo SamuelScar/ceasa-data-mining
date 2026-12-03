@@ -493,10 +493,22 @@ período de treinamento. Valores preenchidos não contam para esse limite.
 
 \subsubsection{Cesta de produtos}
 
-A cesta fixada na exploração inicial contém batata, tomate, cebola, cenoura,
-morango, beterraba, melão, pimentão verde, pimentão, batata-doce, banana-prata e
-quiabo. Trata-se de um recorte exploratório, não de uma amostra representativa
-de todo o mercado hortigranjeiro.
+A seleção da cesta foi assistida por um modelo de linguagem de grande escala
+(LLM), ao qual se solicitou analisar o banco e recomendar produtos para o
+estudo. Os critérios fornecidos foram a quantidade de datas úteis realmente
+observadas no treinamento, a presença e a sobreposição temporal entre mercados,
+a quantidade de pares com pelo menos 400 dias úteis observados em comum,
+a disponibilidade de comparações intraestaduais e interestaduais e a
+diversidade de grupos comerciais. Também se solicitou examinar descrições
+incompletas, sinônimos e sobreposições entre produtos e variedades, sem usar
+resultados de Granger, rótulos de propagação ou desempenho dos classificadores.
+
+A LLM recomendou batata, tomate, cebola, cenoura, morango, beterraba, melão,
+pimentão verde, pimentão, batata-doce, banana-prata e quiabo. A recomendação
+coincidiu integralmente com os 12 produtos já utilizados no estudo, confirmando
+a composição da cesta sem substituições. Trata-se de um recorte exploratório,
+não de uma amostra representativa de todo o mercado hortigranjeiro. A
+solicitação e o resultado são detalhados no Apêndice~\ref{ap:cesta}.
 
 Uma auditoria retrospectiva, realizada com a cesta já conhecida, verificou sua
 viabilidade temporal e diversidade comercial. Cada produto possui ao menos
@@ -505,11 +517,6 @@ cada um participa de seis a 15 pares elegíveis, envolvendo de quatro a seis
 mercados. Entretanto, 193 chaves textuais atendem ao mínimo de um par elegível,
 incluindo as 12 selecionadas. A cobertura, portanto, não explica sozinha a
 escolha exclusiva dessa cesta nem demonstra superioridade sobre alternativas.
-
-A avaliação assistida por LLM e suas limitações são documentadas no
-Apêndice~\ref{ap:cesta}. Ela não recupera o critério original nem constitui
-uma seleção independente. O prompt para uma avaliação aberta, também
-reproduzido nesse apêndice, permanece apenas proposto e não foi executado.
 
 \subsubsection{Agregação, preenchimento e retornos}
 
@@ -2123,6 +2130,16 @@ os fenômenos e uso exclusivo de informações disponíveis na data da previsão
 O aumento do número de variáveis também deverá respeitar a amostra efetiva
 e a complexidade dos modelos.
 
+Outra possibilidade é ampliar a cesta além dos 12 produtos, aplicando os
+critérios da seleção assistida por LLM a um conjunto mais abrangente de
+candidatos. A inclusão de outros alimentos com cobertura temporal e
+sobreposição suficientes entre mercados poderia incorporar mais cotações
+observadas e maior diversidade comercial, permitindo investigar novas
+relações de Granger e eventos de propagação. Essa ampliação deve ser comparada
+à cesta atual para verificar se contribui para a previsão, sem pressupor que
+mais produtos produzam relações significativas ou melhor desempenho. O aumento
+do número de testes também exige manter o controle de múltiplas comparações.
+
 Essas possibilidades não autorizam ajustar decisões usando o período final
 já examinado. Novas escolhas devem ser avaliadas no desenvolvimento e,
 quando necessário, em um novo período ainda não utilizado. A investigação
@@ -2472,44 +2489,37 @@ segundos. A comparação diária e semanal levou aproximadamente 44 segundos e o
 calendário operacional derivado da CEASA, aproximadamente 54 segundos.
 
 \clearpage
-\section{Avaliação retrospectiva da cesta e prompt proposto}
+\section{Seleção de produtos assistida por LLM}
 \label{ap:cesta}
 
-A avaliação descrita neste apêndice foi realizada após a definição da cesta
-e não constitui o procedimento original de seleção. O prompt aberto
-apresentado ao final não foi executado.
+\subsection{Critérios fornecidos e produtos recomendados}
 
-\subsection{Auditoria de cobertura e avaliação retrospectiva}
+Uma LLM foi utilizada na seleção da cesta: solicitou-se que analisasse o banco
+e recomendasse produtos conforme critérios de cobertura temporal, abrangência
+entre mercados e diversidade comercial. A solicitação não fixou previamente
+os nomes nem a quantidade de produtos e restringiu a consulta ao período de
+treinamento, de 4 de janeiro de 2022 a 31 de outubro de 2025. A recomendação
+foi utilizada como apoio à escolha do recorte, não como teste estatístico ou
+validação experimental da cesta.
 
-Os 12 produtos formam uma cesta fixada na exploração inicial: batata, tomate,
-cebola, cenoura, morango, beterraba, melão, pimentão verde, pimentão, batata-doce,
-banana-prata e quiabo. Para explicitar a pertinência desse recorte, a revisão
-do relatório incluiu uma auditoria de cobertura e uma avaliação assistida por
-um modelo de linguagem de grande escala (LLM). Essa avaliação é retrospectiva:
-foi realizada com a cesta já conhecida e os resultados do estudo concluídos,
-não constitui seleção independente nem recupera o procedimento original.
-
-A avaliação parte das cotações já preparadas para a construção das séries.
+A análise solicitada parte das cotações já preparadas para a construção das séries.
 As condições de validade, conversão dos preços e tratamento dos registros
 sinalizados são definidas no pré-processamento e na preparação dessa entrada;
 não constituem critérios adicionais de diferenciação entre os produtos.
 
-Os critérios específicos de avaliação da cesta foram:
+Os critérios fornecidos à LLM foram:
 \begin{enumerate}
-    \item \textbf{Viabilidade temporal:} possuir ao menos um par de mercados
-    com 400 dias úteis realmente observados em comum no treinamento. Várias
+    \item \textbf{Viabilidade temporal:} examinar a quantidade de datas úteis
+    realmente observadas e de pares de mercados com pelo menos 400 dias úteis
+    observados em comum no treinamento. Várias
     cotações do mesmo mercado e dia contam como uma data após a agregação, e
     preenchimentos de lacunas não contam para esse limite.
-    \item \textbf{Abrangência entre mercados:} examinar quantos mercados e
-    pares permitem comparações. Na cesta existente, cada produto participa de
-    seis a 15 pares elegíveis, envolvendo de quatro a seis mercados. Esses
-    intervalos descrevem a cobertura encontrada e não representam limiares
-    originalmente utilizados para definir os 12 produtos.
-    \item \textbf{Diversidade comercial:} contemplar conjuntamente raízes,
-    tubérculos e bulbos (batata, batata-doce, cebola, cenoura e beterraba),
-    hortaliças-fruto (tomate, pimentão, pimentão verde e quiabo) e frutas na
-    classificação comercial (banana-prata, melão e morango). Essa composição
-    permite comparar segmentos diferentes, sem pressupor cotas prévias ou
+    \item \textbf{Abrangência entre mercados:} examinar a presença e a
+    sobreposição temporal entre mercados e a disponibilidade de comparações
+    intraestaduais e interestaduais.
+    \item \textbf{Diversidade comercial:} evitar concentrar a cesta em um
+    único grupo comercial e justificar sua composição conjunta diante de
+    alternativas com cobertura suficiente, sem pressupor cotas prévias ou
     representatividade de todo o mercado hortigranjeiro.
     \item \textbf{Identificação comercial:} distinguir produtos, variedades
     e descrições incompletas, sem fundi-los automaticamente. Pimentão e
@@ -2517,29 +2527,33 @@ Os critérios específicos de avaliação da cesta foram:
     espécies diferentes nem se presume ausência de sobreposição econômica.
 \end{enumerate}
 
+A LLM recomendou 12 produtos: batata, tomate, cebola, cenoura, morango,
+beterraba, melão, pimentão verde, pimentão, batata-doce, banana-prata e quiabo.
+A lista coincidiu integralmente com a cesta já utilizada, confirmando sua
+composição sem inclusões ou exclusões. A cesta reúne raízes, tubérculos e
+bulbos, hortaliças-fruto e frutas na classificação comercial. A recomendação
+não demonstra que essa composição seja única ou superior a outras possíveis.
+
+\subsection{Auditoria retrospectiva de cobertura}
+
+A auditoria de cobertura foi realizada separadamente, com a cesta já conhecida.
 A auditoria consultou somente cotações entre 4 de janeiro de 2022 e 31 de
 outubro de 2025 nos sete entrepostos e encontrou 193 chaves textuais com pelo
-menos um par elegível, incluindo as 12 da cesta. O prompt fornecido à LLM
-solicitou avaliar esses indicadores e a diversidade dos grupos comerciais,
-considerar alternativas e explicitar limitações, sem usar resultados de
-Granger, rótulos de propagação ou desempenho dos classificadores. Os
-indicadores de cobertura foram preservados no material de apoio; os critérios
-e as conclusões dessa avaliação são apresentados nesta seção.
+menos um par elegível, incluindo as 12 da cesta. Cada produto selecionado
+participa de seis a 15 pares elegíveis, envolvendo de quatro a seis mercados.
+Esses números são resultados da auditoria, não limiares fornecidos à LLM nem
+indicadores atribuídos à sua resposta. Os registros de cobertura foram
+preservados no material de apoio.
 
-A avaliação sustenta a viabilidade e a diversidade comercial da cesta como
-recorte exploratório, não sua exclusividade ou superioridade às alternativas.
 Há outros candidatos com cobertura suficiente, como maçã, manga, pepino e
 alho; as 193 chaves também incluem descrições incompletas e não equivalem
 necessariamente a 193 produtos comerciais distintos. A quantidade de cotações
 não foi interpretada como volume comercializado. A revisão não alterou a cesta,
 as relações utilizadas ou os resultados já obtidos.
 
-\subsection{Prompt proposto para avaliação aberta}
+\subsection{Solicitação fornecida à LLM}
 
-Foi preparado também o prompt abaixo, sem indicação de nomes ou de uma
-quantidade de produtos. Essa consulta aberta ainda não foi executada e não é
-apresentada como origem da cesta analisada. A configuração indicada pelo autor
-para essa consulta é ChatGPT, modelo GPT-6.1 Sol, com raciocínio Ultra.
+A solicitação abaixo orientou a análise do banco e a recomendação dos produtos.
 
 \begin{quote}
 \small

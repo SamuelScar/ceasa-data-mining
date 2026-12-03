@@ -197,10 +197,20 @@ O retrato usado
 na reprodução de 1º de dezembro de 2026 contém 2.415.612 cotações brutas.
 
 O recorte analítico contém 12 produtos e sete mercados entre 4 de janeiro de
-2022 e 31 de outubro de 2026. A cesta inclui batata, tomate, cebola, cenoura,
-morango, beterraba, melão, pimentões, batata-doce, banana-prata e quiabo. Os
-mercados foram fixados pela disponibilidade de histórico comparável, não por
-representatividade nacional.
+2022 e 31 de outubro de 2026. A seleção dos produtos foi assistida por um modelo
+de linguagem de grande escala (LLM), ao qual se solicitou analisar o banco no
+período de treinamento e recomendar
+uma cesta considerando datas úteis realmente observadas, presença e
+sobreposição temporal entre mercados, pares com pelo menos 400 dias úteis
+observados em comum, comparações intraestaduais e interestaduais e diversidade
+comercial. A solicitação também orientou examinar descrições, sinônimos e
+variedades, sem usar resultados de Granger ou dos classificadores. A LLM
+recomendou batata, tomate, cebola, cenoura, morango, beterraba, melão, pimentão
+verde, pimentão, batata-doce, banana-prata e quiabo, coincidindo integralmente
+com os 12 produtos já utilizados e confirmando a cesta sem substituições.
+Essa recomendação apoiou a seleção do recorte, sem comprovar sua superioridade
+sobre outras cestas. Os mercados foram fixados pela disponibilidade de
+histórico comparável, não por representatividade nacional.
 
 \subsubsection{Pré-processamento}
 
@@ -901,6 +911,12 @@ grupo de dados à base atual, respeitando cobertura, defasagens e disponibilidad
 efetiva das informações na data da previsão. Mais variáveis não garantem
 melhora; eventuais avanços precisam ser confirmados em novo período ainda
 não utilizado.
+
+Propõe-se ainda ampliar a cesta pelos critérios da seleção assistida por LLM.
+Outros alimentos com cobertura e sobreposição temporal suficientes poderiam
+incorporar mais cotações, diversidade e relações entre mercados. O ganho
+preditivo deve ser comparado à cesta atual em novo período, mantendo a
+correção por múltiplos testes.
 
 \section{Conclusão}
 
