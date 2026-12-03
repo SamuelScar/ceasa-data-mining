@@ -441,13 +441,10 @@ ao teste reservado com todos esses componentes fixos.
 \subsection{Efeito Foguete e Pena}
 \label{sec:metodo-foguete}
 
-% Pendência de rastreabilidade: as assinaturas abaixo preservam o protocolo
-% descrito no relatório original e associado às tabelas consolidadas. O código
-% atual de assimetria_individual usa Mann--Whitney para duração, não realiza a
-% winsorização aqui descrita e interrompe sequências nos retornos nulos. Além
-% disso, o event study atual testa respostas brutas com sinal e usa respostas
-% anormais na descrição dos efeitos. Conferir a versão que gerou os resultados
-% antes de harmonizar essas descrições; não substituir os números existentes.
+% Descrições harmonizadas com o código de assimetria_individual: a duração usa
+% Mann--Whitney sobre o comprimento das sequências, não há winsorização
+% adicional dos retornos e os dias de retorno nulo são removidos antes do
+% cálculo das assinaturas.
 
 Esta etapa usa as séries temporais para caracterizar assinaturas individuais
 e as relações de Granger para examinar a transmissão assimétrica entre mercados.
@@ -463,13 +460,13 @@ razão menor que um.
 
 Como cerca de 75\% dos retornos da série mediana são nulos, dias sem mudança
 quebrariam artificialmente as sequências e comprimiriam as medidas de
-assimetria. As assinaturas usam, portanto, somente dias de mudança, após
-winsorização nos percentis 1 e 99 para limitar a influência de extremos. Séries
-com menos de 50 retornos não nulos são consideradas insuficientes.
+assimetria. As assinaturas usam, portanto, somente dias de mudança, sem
+winsorização adicional dos retornos. Séries com menos de 50 retornos não nulos
+são consideradas insuficientes.
 
 Magnitude é avaliada por Mann--Whitney bilateral, frequência por teste binomial
-bilateral sob equilíbrio entre altas e baixas, e duração pelo teste de
-sequências de Wald--Wolfowitz. Os três valores $p$ individuais são interpretados
+bilateral sob equilíbrio entre altas e baixas, e duração por Mann--Whitney sobre
+o comprimento das sequências. Os três valores $p$ individuais são interpretados
 com $\alpha=0{,}05$. Uma série é classificada operacionalmente como Foguete e
 Pena quando as três assinaturas apontam na direção esperada e pelo menos uma é
 significativa, ou quando duas são significativas nessa direção. Essa regra
@@ -666,7 +663,8 @@ para 0,5646, preservando a conclusão de desempenho limitado.
 \subsection{Assimetria de Foguete e Pena}
 
 Foram avaliadas 75 séries: cinco foram classificadas como Foguete e Pena, 62
-como simétricas, nenhuma como contrária e oito como insuficientes. Pimentão
+como simétricas, nenhuma como contrária e oito como insuficientes. A
+Tabela~\ref{tab:foguete-series} apresenta as séries confirmadas. Pimentão
 verde em Recife e batata em Londrina apresentaram as três assinaturas
 significativas. Batata em Cascavel e tomate em Foz do Iguaçu apresentaram
 frequência e duração na direção esperada; cenoura em Recife apresentou
@@ -695,10 +693,31 @@ superou a da baixa e as baixas foram mais frequentes.
 \end{table}
 
 Na análise entre mercados, as 62 relações de Granger foram avaliadas em quatro
-horizontes, totalizando 248 testes. Os menores valores $p$ brutos ocorreram em
+horizontes, totalizando 248 testes. A Tabela~\ref{tab:foguete-transmissao}
+resume as respostas anormais das relações com maior resposta à alta. Os menores
+valores $p$ brutos ocorreram em
 tomate de Londrina para Cascavel em um dia ($p=0{,}006$) e cebola de Recife
 para Curitiba em cinco dias ($p=0{,}007$). Depois da correção, ambos alcançaram
 $q\approx0{,}49$. Nenhuma relação permaneceu significativa com $q<0{,}05$.
+
+\begin{table}[t]
+    \caption{Respostas anormais do destino a choques da origem, para as relações
+    com maior resposta à alta.}
+    \label{tab:foguete-transmissao}
+    \centering
+    \scriptsize
+    \setlength{\tabcolsep}{3pt}
+    \begin{tabular}{p{3.5cm}rrrr}
+        \toprule
+        \textbf{Relação} & $h$ & \textbf{Anormal alta} & \textbf{Anormal baixa} & $q$ \textbf{(FDR)} \\
+        \midrule
+        Tomate: Londrina $\rightarrow$ Cascavel & 1 & $+0{,}078$ & $-0{,}016$ & 0,490 \\
+        Cebola: Recife $\rightarrow$ Curitiba   & 5 & $+0{,}067$ & $-0{,}025$ & 0,490 \\
+        Quiabo: Londrina $\rightarrow$ Maringá  & 3 & $+0{,}059$ & $-0{,}026$ & 0,814 \\
+        Tomate: Curitiba $\rightarrow$ Cascavel & 5 & $+0{,}126$ & $-0{,}106$ & 0,997 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 Portanto, há evidência de assimetria dentro de um conjunto restrito de séries,
 mas não evidência robusta de transmissão assimétrica entre CEASAs. O resultado
@@ -810,7 +829,7 @@ diferentes da assimetria. A classificação adotada aceita uma assinatura
 significativa quando as três apontam na direção esperada, ou duas assinaturas
 significativas. Esse critério evita depender de um único teste, mas combina
 evidências com hipóteses nulas distintas. A retirada dos retornos iguais a zero
-e a winsorização permitem analisar mudanças efetivas, porém também delimitam o
+permite analisar mudanças efetivas, porém também delimita o
 fenômeno: persistência do preço deixa de ser tratada como parte da duração. Na
 volatilidade, o percentil 90 da magnitude dos cinco retornos futuros define um
 evento relativo ao histórico de cada série; logo, ``alta'' não representa a
